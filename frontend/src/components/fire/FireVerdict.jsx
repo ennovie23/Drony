@@ -46,7 +46,7 @@ export default function FireVerdict({ result, live = true, meta, compact = false
                     <KeyValue
                         rows={[
                             {
-                                label: 'Severity',
+                                label: 'Visual severity',
                                 value: result?.fire?.severity ? (
                                     <Chip tone={toneFor(SEVERITY_TONE, result.fire.severity)}>
                                         {formatStatus(result.fire.severity)}
@@ -57,7 +57,7 @@ export default function FireVerdict({ result, live = true, meta, compact = false
                                 ),
                             },
                             {
-                                label: 'Fire behaviour',
+                                label: 'Fire in frame',
                                 value: result?.fire?.trend ? (
                                     <Chip tone={toneFor(BEHAVIOR_TONE, result.fire.trend)} value={result.fire.trend} />
                                 ) : (

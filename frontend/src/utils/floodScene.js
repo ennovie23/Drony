@@ -53,7 +53,7 @@ function fireSymbol(p) {
     return p.roof ? [glow] : [glow, feature('Point', xy(p), { kind: 'firePin', label, color: '#be3617' })];
 }
 
-export function overlays({ sensor, layers, drone, flightPath, incident, rows, route, fires = [], roofs = sensor.roofs ?? [], zones = sensor.zones ?? [] }) {
+export function overlays({ sensor, layers, drone, flightPath, incident, rows, route, fires = [], sightlines = [], roofs = sensor.roofs ?? [], zones = sensor.zones ?? [] }) {
     const features = [];
     function line(points, kind, label) {
         if (points.length > 1) features.push(feature('LineString', points.map(xy), { kind, label }));
@@ -70,6 +70,7 @@ export function overlays({ sensor, layers, drone, flightPath, incident, rows, ro
                 color: b.color, label: b.label,
             }));
         }
+        for (const point of sightlines) line([point.origin, point], 'sightline', 'Estimated ground offset');
         for (const point of fires) features.push(...fireSymbol(point));
     }
     if (route) line(route, 'route', 'Simulated route');
@@ -180,6 +181,7 @@ export function sceneStyle() {
                 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 }),
             stroke('report', 3, '#236991', [3, 2]), stroke('track', 2, '#31586a', [1, 3]),
             stroke('route', 2, '#426679', [3, 3]), stroke('flight', 3, '#0d776a', [3, 2]),
+            stroke('sightline', 2, '#b7451a', [3, 3]),
             stroke('flow', 4, '#7c28c4'),
             tile('labels', 'roads', 'symbol', labels, {
                 minzoom: 13, layout: { 'symbol-placement': 'line', 'symbol-spacing': 300,

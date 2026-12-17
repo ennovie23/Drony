@@ -1,9 +1,16 @@
 import { toModelResult } from './snapshots.js';
+import { bearing } from './observations.js';
+import { metresBetween } from './floodSensor.js';
 
 const rad = Math.PI / 180;
 const maxAge = 3000;
 const valid = (n, min, max) => Number.isFinite(n) && n >= min && n <= max;
-export const cameraDefaults = { horizontal: 81, aspect: 16 / 9, groundOffset: 0 };
+export const cameraDefaults = { horizontal: 81, aspect: 16 / 9, groundOffset: 0, delayMs: 0 };
+
+function usableCamera(f) {
+    return valid(f.cameraPitchDeg, -90, 30) && valid(f.cameraRollDeg, -45, 45) &&
+        valid(f.cameraYawDeg, -180, 360);
+}
 
 export function offsetMetres(point, east, north) {
     return {
@@ -39,14 +46,22 @@ export function projectFire(box, f, camera = cameraDefaults) {
     const { bboxX1: x1, bboxX2: x2, bboxY1: y1, bboxY2: y2 } = box;
     if (box.held || box.label !== 'fire' || ![x1,x2,y1,y2].every(n => valid(n,0,100)) ||
         x1 >= x2 || y1 >= y2 || y2 >= 99.9 || !valid(box.confidence, 0, 1)) return null;
+    if (!f || !usableCamera(f) || !valid(f.latitude, -85, 85) || !valid(f.longitude, -180, 180) ||
+        !Number.isFinite(f.altitudeM) || !valid(camera.groundOffset, -500, 500)) return null;
     const base = projectPixel((x1 + x2) / 2, y2, f, camera);
-    if (!base) return null;
+    if (!base || !valid(base.lng, -180, 180)) return null;
+    const origin = { lat: f.latitude, lng: f.longitude };
+    const rangeM = metresBetween(origin, base);
+    const left = x1 > .1 && projectPixel(x1, y2, f, camera);
+    const right = x2 < 99.9 && projectPixel(x2, y2, f, camera);
     // A flame base can be located even when perspective or cropping makes
     // the projected rectangle unsuitable for estimating coverage.
     const corners = f.cameraPitchDeg <= -65 && x1 > .1 && x2 < 99.9 && y1 > .1 ?
         [[x1,y1],[x2,y1],[x2,y2],[x1,y2]].map(([x,y]) => projectPixel(x, y, f, camera)) : null;
     return {
-        lat: base.lat, lng: base.lng,
+        lat: base.lat, lng: base.lng, origin, rangeM, primary: box.primary,
+        bearingDeg: rangeM < 1 ? null : bearing(origin, base),
+        spanM: left && right ? metresBetween(left, right) : null,
         footprint: corners?.every(Boolean) ? corners.map(({ lat, lng }) => ({ lat, lng })) : null,
         confidence: Math.round(box.confidence * 100),
         size: Math.max(2, Math.min(9, base.scale * (x2 - x1) / 100)),
@@ -63,21 +78,25 @@ export function fireObservation({ source, running, fresh, frame, poses, now, cam
     const report = (status, points = []) => ({ status, points, result, at });
     if (!result.fire) return report(result.smoke ? 'Smoke detected · Source unknown' : 'No fire or smoke in frame');
     const missing = reason => report('Fire detected · ' + reason);
-    const f = poses.filter(p => valid(Math.abs(at - p.at), 0, 1100))
-        .sort((a, b) => Math.abs(a.at - at) - Math.abs(b.at - at))[0];
-    if (!f || !f.flying || !valid(f.latitude, -85, 85) || !valid(f.longitude, -180, 180) ||
-        !valid(f.gpsLevel, 2, 5) || !valid(f.altitudeM, -500, 500)) return missing('Waiting for airborne GPS and altitude');
-    if (!valid(f.cameraPitchDeg, -90, 30) || !valid(f.cameraRollDeg, -45, 45) ||
-        !valid(f.cameraYawDeg, -180, 360) || !valid(Math.abs(at - f.cameraAt), 0, 1100)) {
-        return missing('Waiting for camera angles from the bridge');
-    }
+    const delay = camera?.delayMs ?? 0;
+    const target = at - delay;
+    if (!valid(delay, 0, 2500) || now - target > maxAge) return missing('Video too delayed to locate');
+    const fixes = poses.filter(p => p.flying === true && valid(p.latitude, -85, 85) && valid(p.longitude, -180, 180) &&
+        valid(p.gpsLevel, 2, 5) && valid(p.altitudeM, -500, 500) &&
+        Number.isFinite(p.at) && Math.abs(target - p.at) <= 1100);
+    if (!fixes.length) return missing('Waiting for airborne GPS and altitude');
+    const skew = p => Math.max(Math.abs(target - p.at), Math.abs(target - p.cameraAt));
+    const f = fixes.filter(p => usableCamera(p) && Number.isFinite(p.cameraAt) && skew(p) <= 1100)
+        .sort((a, b) => skew(a) - skew(b))[0];
+    if (!f) return missing('Waiting for synchronized camera angles');
     const boxes = Array.isArray(frame.boxes) ? frame.boxes : [];
     const points = boxes.filter(Boolean).map(b => projectFire(b, f, camera)).filter(Boolean)
         .sort((a,b) => b.confidence - a.confidence);
     if (!points.length) return missing('Ground position unavailable');
     const severity = String(result.fire.severity || 'Unrated');
-    return report('Fire detected', points.map((p, i) => ({
-        ...p, id: i, severity: p.confidence === Math.round(Number(result.fire.confidence)) ? severity : 'Unrated',
+    return report('Fire detected · Estimated position', points.map((p, i) => ({
+        ...p, id: i, poseSkewMs: Math.round(skew(f)),
+        severity: (p.primary ?? (i === 0 && p.confidence === Math.round(Number(result.fire.confidence)))) ? severity : 'Unrated',
         label: 'Est. fire · ' + p.confidence + '%',
     })));
 }

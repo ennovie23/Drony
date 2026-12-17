@@ -1,4 +1,5 @@
 import threading
+from datetime import datetime, timezone
 import time
 
 
@@ -17,6 +18,7 @@ class FrameGrabber:
         self.lost = False
         self._cond = threading.Condition()
         self._frame = None
+        self._timestamp = None
         self._version = 0
         self._running = False
         self._thread = None
@@ -33,10 +35,12 @@ class FrameGrabber:
         with self._cond:
             self._cond.notify_all()
 
-    def wait_newer(self, last_version, timeout):
+    def wait_newer(self, last_version, timeout, with_timestamp=False):
         """Blocks until a frame newer than `last_version` exists (or timeout/lost)."""
         with self._cond:
             self._cond.wait_for(lambda: self._version > last_version or self.lost, timeout)
+            if with_timestamp:
+                return self._version, self._frame, self._timestamp
             return self._version, self._frame
 
     def _run(self):
@@ -54,9 +58,11 @@ class FrameGrabber:
                 time.sleep(self.retry_delay)
                 continue
             failures = 0
+            received = datetime.now(timezone.utc).isoformat()
             if self.on_frame:
                 self.on_frame(frame)
             with self._cond:
                 self._frame = frame
+                self._timestamp = received
                 self._version += 1
                 self._cond.notify_all()

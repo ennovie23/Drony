@@ -8,6 +8,7 @@ import { sourceLabel } from '../utils/aircraft';
 import MlFrame from "../components/fire/MlFrame";
 import { Card, Chip, KeyValue, Button, Modal } from "../components/ui";
 import FireVerdict from "../components/fire/FireVerdict";
+import SceneReview from "../components/fire/SceneReview";
 import useLiveDetections from "../hooks/useLiveDetections";
 import { SEVERITY_TONE, toneFor } from "../components/ui/tones";
 import { formatStatus } from "../components/ui/format";
@@ -25,7 +26,7 @@ export default function FireAssessment() {
   useNow(5000);
   const { fireSnapshots, analyzing, captureSnapshot, clearSnapshots, deleteSnapshot, videoSource, aircraftVideo, aircraft } =
     useAppData();
-  const { detector, detection } = useAppData();
+  const { detector, detection, streamUrl } = useAppData();
   const [selectedId, setSelectedId] = useState(null);
   const [highlightId, setHighlightId] = useState(null);
 
@@ -258,6 +259,8 @@ export default function FireAssessment() {
               meta={snap ? <span>Frame <span className="mono">{snap.frame}</span></span> : live ? "Live" : detector.state}
             />
 
+            {!snap && <SceneReview key={videoSource} streamUrl={streamUrl} source={videoSource}
+              ready={live && !!result?.fire && detection.frame?.boxes?.some(b => b.label === 'fire' && !b.held)} />}
             {snap && <Card title="Snapshot details">
               <KeyValue
                 rows={[

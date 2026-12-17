@@ -90,6 +90,7 @@ function Observation({ row }) {
 export default function FieldMap({ compact = false, preferred, incident, rows = empty, focus, layers = {}, inspect = false, replay, onPick, position, route, follow, stopFollowing, spatial = false, setSpatial }) {
     const { aircraft, flightPath, fireMap } = useAppData();
     const { fires = empty, roofs = empty, zones = empty } = layers.fire === false ? {} : replay ?? fireMap;
+    const sightlines = replay || layers.fire === false ? empty : fireMap.observation.points;
     const wind = windTo(replay ? replay.conditions : fireMap.conditions);
     const { device } = useLocation();
     const live = useFloodSensorContext();
@@ -127,8 +128,8 @@ export default function FieldMap({ compact = false, preferred, incident, rows = 
     const origin = position ?? incident ?? preferred ?? fires[0] ?? sensors[0]?.fix ?? drone ?? station ?? { lat: 14.7392, lng: 121.0198 };
     const initial = restored ?? { center: origin, zoom: replay ? 19.35 : compact ? 14 : spatial ? 18 : 16 };
     const data = useMemo(() => ({
-        sensor, fires, roofs, zones, layers: replay ? hiddenAircraft : layers, drone, flightPath, incident, rows, route,
-    }), [sensor, fires, roofs, zones, layers, drone, flightPath, incident, rows, route, replay]);
+        sensor, fires, roofs, zones, sightlines, layers: replay ? hiddenAircraft : layers, drone, flightPath, incident, rows, route,
+    }), [sensor, fires, roofs, zones, sightlines, layers, drone, flightPath, incident, rows, route, replay]);
     return <div className="fieldMap">
         {!!(roofs.length || zones.length) && !compact && <span className="fireWind">
             {!replay && fireMap.future && hourOf(fireMap.conditions.time) + ' forecast · '}
@@ -148,6 +149,8 @@ export default function FieldMap({ compact = false, preferred, incident, rows = 
             <MapEvents focus={focus} compact={compact} block={zones[0]?.rings[0]} origin={origin} follow={follow}
                 onMove={onMove} onDrag={onDrag} restored={!!restored} />
             {route && <Polyline positions={route} interactive={false} pathOptions={{ color: '#426679', dashArray: '6 5', weight: 2 }} />}
+            {sightlines.map(p => <Polyline key={p.id} positions={[p.origin, p]} interactive={false}
+                pathOptions={{ color: '#b7451a', dashArray: '5 5', weight: 2 }} />)}
             {inspect && <ScaleControl imperial={false} maxWidth={90} />}
             <StreetLayer online={sensor.onlineMap} onStatus={setMapStatus} />
             {inspect && <InspectStreet onPick={onPick} />}

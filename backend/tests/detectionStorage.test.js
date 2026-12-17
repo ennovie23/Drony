@@ -60,7 +60,7 @@ test('every frame reaches the live view, only some are saved', async () => {
   const { base, close } = await serve({ db, saveIntervalMs: 5000 });
   try {
     assert.equal((await post(base, { ...FIRE, boxes: [{ id: 1 }] })).status, 201);
-    const second = await post(base, { ...FIRE, boxes: [{ id: 2 }] });
+    const second = await post(base, { ...FIRE, source: 'dji', boxes: [{ id: 2 }] });
     assert.equal(second.status, 200);
     assert.equal((await second.json()).saved, false);
     assert.equal(saved.length, 1);
@@ -69,6 +69,7 @@ test('every frame reaches the live view, only some are saved', async () => {
     assert.deepEqual(await (await fetch(`${base}/live`)).json(), [{ id: 2 }]);
     const latest = (await (await fetch(`${base}/latest`)).json()).data;
     assert.equal(latest.primaryHazard, 'fire');
+    assert.equal(latest.source, 'dji');
   } finally { await close(); }
 });
 

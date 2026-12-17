@@ -1,4 +1,5 @@
 import threading
+from datetime import datetime, timezone
 import time
 import unittest
 
@@ -42,6 +43,19 @@ class FrameGrabberTest(unittest.TestCase):
             version, frame = grabber.wait_newer(0, timeout=1.0)
             self.assertGreater(version, 0)
             self.assertIsNotNone(frame)
+        finally:
+            grabber.stop()
+
+    def test_timestamp_is_paired_before_preview_encoding(self):
+        published = {}
+        def publish(frame):
+            published[frame] = datetime.now(timezone.utc)
+        grabber = FrameGrabber(FakeCapture(), on_frame=publish)
+        grabber.start()
+        try:
+            version, frame, received = grabber.wait_newer(0, 1, with_timestamp=True)
+            self.assertEqual(frame, version)
+            self.assertLessEqual(datetime.fromisoformat(received), published[frame])
         finally:
             grabber.stop()
 

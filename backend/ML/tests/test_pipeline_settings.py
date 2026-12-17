@@ -19,7 +19,7 @@ class PipelineSettingsTest(unittest.TestCase):
 
     def test_baseline_values(self):
         self.assertEqual(PipelineSettings.baseline(),
-                         PipelineSettings(0.25, 0.25, 1, 1, 1, 0.0, 640))
+                         PipelineSettings(0.25, 0.25, 1, 1, 1, 0.0, 640, severity_interval=0))
 
     def test_invalid_values_raise_with_name(self):
         cases = [("FIRE_CONF_MIN", "0"), ("FIRE_CONF_MIN", "1.5"), ("SMOKE_CONF_MIN", "abc"),

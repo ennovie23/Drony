@@ -67,7 +67,7 @@ export function createDetectionsRouter({ db = prisma, saveIntervalMs = envSaveIn
       threatScore: payload.threatScore ?? 0,
       boxes: payload.boxes ?? [],
     };
-    latestAssessmentCache = { id: randomUUID(), ...data, receivedAt: now() };
+    latestAssessmentCache = { id: randomUUID(), ...data, source: payload.source, receivedAt: now() };
     await resolveIfCleared(data);
 
     if (!throttle.take(data)) return res.json({ success: true, saved: false });

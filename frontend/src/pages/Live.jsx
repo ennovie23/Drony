@@ -64,7 +64,8 @@ function DetectorSwitch({ detector }) {
 }
 
 function FirePanel({ detector, result, active }) {
-    const { fireMap: { blocks, scope, pending } } = useAppData();
+    const { fireMap: { blocks, scope, pending, observation }, videoSource } = useAppData();
+    const point = observation.points[0];
     const hazard = active && result.primaryHazard;
     let verdict = 'Waiting for assessment';
     if (detector.state === 'offline') verdict = 'Station offline';
@@ -80,6 +81,11 @@ function FirePanel({ detector, result, active }) {
             {verdict}{hazard && ' · Threat ' + result.threatScore}
         </div>
         {detector.error && <p role="alert">{detector.error}</p>}
+        {hazard === 'fire' && videoSource === 'dji' && <Link to="/map" className={styles.more}>
+            {point ? 'Est. ground offset ' + Math.round(point.rangeM) + ' m' +
+                (point.bearingDeg == null ? ' · Below aircraft' : ' · ' + (Math.round(point.bearingDeg) % 360) + '°') :
+                observation.status.replace('Fire detected · ', '')}
+        </Link>}
         {scope === 'block' && blocks.length > 0 && <Link to="/map" className={styles.block}>
             <strong>{blocks[0].name}</strong>
             <span>Block coverage · {coverageLabel(blocks[0].percent)} · 30 s

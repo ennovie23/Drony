@@ -21,8 +21,8 @@ export default function useFireMap(source, aircraft, video, detector, detection)
     const [group, setGroup] = useState(null);
     const observation = useMemo(() => fireObservation({
         source, running: detector.state === 'running' && !detector.busy,
-        fresh: detection.live && video.fresh && !video.paused,
-        frame: detection.frame, poses: aircraft.connected ? aircraft.poses ?? [] : [], now, camera,
+        fresh: detection.live && video.fresh && !video.paused && detection.frame?.source === source,
+        frame: detection.frame, poses: aircraft.connected && aircraft.flight?.flying ? aircraft.poses ?? [] : [], now, camera,
     }), [source, aircraft, video, detector.state, detector.busy, detection, now, camera]);
     const { at, points } = observation;
     const valid = at != null && aircraft.connected && aircraft.flight?.flying &&

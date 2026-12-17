@@ -22,7 +22,8 @@ function FireProjectionSettings() {
             'Waiting for gimbal telemetry. Use the updated Android bridge.'}</p>
         <form className={styles.projection} onSubmit={e => {
             e.preventDefault();
-            setCamera({ horizontal: Number(draft.horizontal), aspect: Number(draft.aspect), groundOffset: Number(draft.groundOffset) });
+            setCamera({ horizontal: Number(draft.horizontal), aspect: Number(draft.aspect),
+                groundOffset: Number(draft.groundOffset), delayMs: Number(draft.delayMs) });
         }}>
             <label>Horizontal field of view (°)
                 <input type="number" required min="20" max="120" step="any" value={draft.horizontal}
@@ -37,9 +38,13 @@ function FireProjectionSettings() {
                 <input type="number" required min="-500" max="500" step="any" value={draft.groundOffset}
                     onChange={e => setDraft({ ...draft, groundOffset: e.target.value })} />
             </label>
+            <label>Video delay relative to telemetry (ms)
+                <input type="number" required min="0" max="2500" value={draft.delayMs}
+                    onChange={e => setDraft({ ...draft, delayMs: e.target.value })} />
+            </label>
             <Button size="sm" variant="primary" type="submit">Apply for session</Button>
         </form>
-        <p className="muted">Using {camera.horizontal}° and {camera.groundOffset} m. Verify framing and elevation before use. Zoom, slopes, roofs and video delay can shift the estimate.</p>
+        <p className="muted">Using {camera.horizontal}°, surface {camera.groundOffset} m and delay {camera.delayMs} ms. Enter measured delay only. Zoom, terrain, roofs and variable latency can shift the estimate.</p>
         <p className="muted">For block coverage, aim at least 65° below horizontal and keep the entire fire box in frame across multiple observations.</p>
     </Card>;
 }

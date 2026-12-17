@@ -43,6 +43,14 @@ test('gimbal angles travel with the flight fix and retain their own age', () => 
   assert.deepEqual(store.read().flight, { ...flight, ageMs: 450, cameraAgeMs: 580 });
 });
 
+test('rejects invalid camera measurements but accepts an absent gimbal', () => {
+  const store = createAircraftTelemetry();
+  for (const invalid of [{cameraAgeMs: -1}, {cameraPitchDeg: '0'}, {cameraRollDeg: Infinity}, {cameraYawDeg: 450}]) {
+    assert.equal(store.receive({ ...packet, flight: { ...packet.flight, ...invalid } }), 400);
+  }
+  assert.equal(store.receive(packet), 204);
+});
+
 test('home distance is optional and expires with its flight fix', () => {
   let time = 0;
   const store = createAircraftTelemetry(() => time);

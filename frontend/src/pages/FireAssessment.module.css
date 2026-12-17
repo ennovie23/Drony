@@ -11,6 +11,18 @@
     padding: 16px 22px 22px;
 }
 
+.review {
+    display: grid;
+    gap: 9px;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.review img {
+    width: 100%;
+    border-radius: var(--radius);
+}
+
 .grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 340px;

@@ -13,6 +13,7 @@ from pipeline import FramePipeline, PipelineSettings, detector_weights_path
 from live_stream import LatestFrame, CaptureFlag, PauseState, start_stream_server
 from snapshot_trigger import SnapshotTrigger
 from frame_grabber import FrameGrabber
+from scene_review import SceneReview
 from parent_watch import watch_parent_pipe
 from camera_wait import open_when_available
 import sys
@@ -119,12 +120,16 @@ def make_pipeline(cap):
 
 frame_index = 0
 
-def analyse(pipeline, frame):
+review = SceneReview()
+
+
+def analyse(pipeline, frame, received=None):
     """Runs the models on one frame and sends the assessment to the backend."""
     global frame_index
     frame_index += 1
-    frame_payload = pipeline.process(frame, frame_index, datetime.now(timezone.utc).isoformat())
+    frame_payload = pipeline.process(frame, frame_index, received or datetime.now(timezone.utc).isoformat())
     frame_payload['source'] = video_source
+    review.offer(frame, frame_payload)
     send_frame_assessment(frame_payload)
     return frame_payload
 
@@ -138,7 +143,7 @@ def start_live_outputs():
     latest_frame = LatestFrame()
     capture_flag = CaptureFlag()
     pause_state = PauseState()
-    start_stream_server(stream_port, latest_frame, capture_flag, pause_state, source=video_source)
+    start_stream_server(stream_port, latest_frame, capture_flag, pause_state, source=video_source, review=review)
     snapshot_trigger = SnapshotTrigger(snapshot_cooldown_s)
     send_snapshot = make_sender(snapshots_url, 2, "snapshot")
 
@@ -200,7 +205,7 @@ def run_live():
         grabbed_version = 0
 
         while True:
-            new_version, frame = grabber.wait_newer(grabbed_version, timeout=1.0)
+            new_version, frame, received = grabber.wait_newer(grabbed_version, timeout=1.0, with_timestamp=True)
             if grabber.lost:
                 break
             if new_version == grabbed_version:
@@ -208,14 +213,16 @@ def run_live():
             grabbed_version = new_version
             # Paused: the camera keeps streaming, the models stop analysing
             if pause_state.paused:
+                pipeline = None
                 continue
 
             height, width = frame.shape[:2]
             if pipeline is None or (pipeline.frame_width, pipeline.frame_height) != (width, height):
                 pipeline = FramePipeline(model, classify_fire_crop, settings, width, height)
-            frame_payload = analyse(pipeline, frame)
+            frame_payload = analyse(pipeline, frame, received)
             save_snapshot_if_due(frame, frame_payload)
 
+        review.clear()
         grabber.stop()
         cap.release()
         log(f"Lost {video_source} (no frames); waiting for it to come back...")
@@ -244,6 +251,7 @@ def run_file():
         ret, frame = cap.read()
         if not ret:
             # Loop video playback seamlessly when finished
+            pipeline.reset()
             cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
             ret, frame = cap.read()
             if not ret:

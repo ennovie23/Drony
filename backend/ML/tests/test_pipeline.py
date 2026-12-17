@@ -32,7 +32,7 @@ class FakeClassify:
 
 def run(frames, settings=None, classify=None):
     pipeline = FramePipeline(None, classify or FakeClassify(),
-                             settings or PipelineSettings.from_env({}), W, H)
+                             settings or PipelineSettings.from_env({}), W, H, clock=iter(range(len(frames))).__next__)
     frame = np.zeros((H, W, 3), np.uint8)
     return [pipeline.analyze(frame, dets, i + 1, "t") for i, dets in enumerate(frames)]
 
@@ -47,6 +47,31 @@ class FramePipelineTest(unittest.TestCase):
         payloads = run([[F()]] * 3)
         self.assertEqual([p["fireDetected"] for p in payloads], [False, False, True])
         self.assertEqual([b["label"] for b in payloads[2]["boxes"]], ["fire"])
+
+    def test_unrelated_flickers_and_duplicate_boxes_cannot_confirm(self):
+        other = F(.98, (250, 30, 300, 95))
+        self.assertFalse(run([[F(), F(), F()], [other], [F()]])[-1]["fireDetected"])
+        last = run([[F()], [F()], [F(), other]])[-1]
+        self.assertEqual(len(last["boxes"]), 1)
+        self.assertEqual(last["fireConfidence"], 90)
+        self.assertTrue(last["boxes"][0]["primary"])
+
+    def test_rate_limits_severity_skips_held_and_resets_on_gap(self):
+        classify = FakeClassify()
+        times = iter([0, .1, .2, .3, .6, .8, 1, 5])
+        pipe = FramePipeline(None, classify, PipelineSettings.from_env({}), W, H, clock=times.__next__)
+        frame = np.zeros((H, W, 3), np.uint8)
+        for i in range(8):
+            p = pipe.analyze(frame, [] if i == 5 else [F()], i, "t")
+            self.assertEqual(classify.calls, 0 if i < 2 else 1 if i < 6 else 2)
+        self.assertFalse(p["fireDetected"])
+
+    def test_primary_changes_do_not_reuse_severity(self):
+        classify = FakeClassify(["Minor", "Severe"])
+        other = F(.98, (250, 30, 300, 95))
+        last = run([[F()], [F(), other], [F(), other], [F(), other]], classify=classify)[-1]
+        self.assertEqual(last["fireSeverity"], "Severe")
+        self.assertEqual([b["primary"] for b in last["boxes"]], [True, False])
 
     def test_low_confidence_fire_ignored(self):
         payloads = run([[F(0.24)]] * 5)

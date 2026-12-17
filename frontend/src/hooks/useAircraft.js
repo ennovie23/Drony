@@ -33,7 +33,8 @@ function usePoll(url, fallback) {
                 // Keep a short history to match each detector timestamp to the nearest GPS fix.
                 const received = Date.now();
                 const f = data.flight;
-                const pose = { ...f, at: received - f.ageMs, cameraAt: received - f.cameraAgeMs };
+                const pose = { ...f, at: received - f.ageMs,
+                    cameraAt: Number.isFinite(f.cameraAgeMs) ? received - f.cameraAgeMs : null };
                 setResult(prev => ({ ...data, poses: [...(prev.poses ?? []).slice(-9), pose] }));
             } catch {
                 if (active) setResult(fallback);

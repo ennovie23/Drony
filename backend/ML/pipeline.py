@@ -1,7 +1,9 @@
 import os
+import time
 from dataclasses import dataclass
 
-from stabilizer import PresenceVote, SeverityVote, filter_by_confidence, pad_box
+from stabilizer import PresenceVote, filter_by_confidence, pad_box
+from fire_tracks import FireTracks
 from temporal_behavior import TemporalGrowthClassifier
 from threat_fusion import calculate_urgency_score
 
@@ -42,11 +44,14 @@ class PipelineSettings:
     severity_window: int
     crop_pad: float
     detect_imgsz: int
+    severity_interval: float = 0.5
 
     @classmethod
     def from_env(cls, env):
         vote_n = _setting(env, "VOTE_N", 5, int, lambda v: v >= 1, "an integer >= 1")
         return cls(
+            severity_interval=_setting(env, "SEVERITY_INTERVAL_S", .5, float,
+                                       lambda v: 0 <= v <= 5, "seconds in [0, 5]"),
             fire_conf_min=_setting(env, "FIRE_CONF_MIN", 0.25, float,
                                    lambda v: 0 < v <= 1, "a number in (0, 1]"),
             smoke_conf_min=_setting(env, "SMOKE_CONF_MIN", 0.25, float,
@@ -66,7 +71,7 @@ class PipelineSettings:
     @classmethod
     def baseline(cls):
         """The behaviour before stabilization: every raw detection counts."""
-        return cls(0.25, 0.25, 1, 1, 1, 0.0, 640)
+        return cls(0.25, 0.25, 1, 1, 1, 0.0, 640, severity_interval=0)
 
 
 class FramePipeline:
@@ -76,18 +81,21 @@ class FramePipeline:
     growth trend and threat score.
     """
 
-    def __init__(self, detector, classify, settings, frame_width, frame_height):
+    def __init__(self, detector, classify, settings, frame_width, frame_height, clock=time.monotonic):
         self.detector = detector
         self.classify = classify
         self.settings = settings
         self.frame_width = frame_width
         self.frame_height = frame_height
-        self.fire_vote = PresenceVote(settings.vote_k, settings.vote_n)
-        self.smoke_vote = PresenceVote(settings.vote_k, settings.vote_n)
-        self.severity_vote = SeverityVote(settings.severity_window)
+        self.clock = clock
+        self.last_frame = None
+        self.reset()
+
+    def reset(self):
+        self.tracks = FireTracks(self.settings)
+        self.smoke_vote = PresenceVote(self.settings.vote_k, self.settings.vote_n)
         self.growth_tracker = TemporalGrowthClassifier(window_size=15)
-        # Strongest box of the most recent frame that had one, per class
-        self.last_seen = {"fire": None, "smoke": None}
+        self.last_smoke = None
 
     def run_detector(self, frame):
         s = self.settings
@@ -110,35 +118,34 @@ class FramePipeline:
         s = self.settings
         detections = filter_by_confidence(detections, s.fire_conf_min, s.smoke_conf_min)
 
-        # Confirm each class over recent frames; hold the last box through a missed frame
-        confirmed = {}
-        primary = {}
-        for label, vote in (("fire", self.fire_vote), ("smoke", self.smoke_vote)):
-            current = [d for d in detections if d["label"] == label]
-            if current:
-                self.last_seen[label] = max(current, key=lambda d: d["conf"])
-            is_confirmed = vote.update(bool(current)) and self.last_seen[label] is not None
-            if not is_confirmed and not current:
-                self.last_seen[label] = None
-            confirmed[label] = is_confirmed
-            primary[label] = self.last_seen[label] if is_confirmed else None
-
+        now = self.clock()
+        if self.last_frame is not None and now - self.last_frame > 3:
+            self.reset()
+        self.last_frame = now
+        tracks = self.tracks.update(d for d in detections if d["label"] == "fire")
+        primary = tracks[0] if tracks else None
+        fire = primary.last if primary else None
+        smoke_boxes = [d for d in detections if d["label"] == "smoke"]
+        if smoke_boxes:
+            self.last_smoke = max(smoke_boxes, key=lambda d: d["conf"])
+        smoke = self.last_smoke if self.smoke_vote.update(bool(smoke_boxes)) else None
         behavior = self.growth_tracker.update_and_evaluate(
-            [{"class": d["label"], "box": d["box"]} for d in detections])
+            [{"class": "smoke", "box": d["box"]} for d in smoke_boxes])
 
-        fire = primary["fire"]
-        fire_severity = None
-        fire_severity_conf = None
-        if fire:
-            x1, y1, x2, y2 = pad_box(fire["box"], s.crop_pad, self.frame_width, self.frame_height)
-            crop = frame[int(y1):int(y2), int(x1):int(x2)]
-            raw_label, raw_conf = self.classify(crop)
-            fire_severity = self.severity_vote.update(raw_label)
-            fire_severity_conf = round(raw_conf * 100, 2) if raw_conf <= 1.0 else round(raw_conf, 2)
-        else:
-            self.severity_vote.reset()
-
-        smoke = primary["smoke"]
+        if primary:
+            behavior["fire_behavior"] = primary.behavior
+            elapsed = now - primary.rated_at if primary.rated_at is not None else float("inf")
+            if primary.current and elapsed >= s.severity_interval:
+                if elapsed > max(3, s.severity_interval * 2):
+                    primary.severity.reset()
+                bounds = pad_box(fire["box"], s.crop_pad, self.frame_width, self.frame_height)
+                x1, y1, x2, y2 = map(int, bounds)
+                raw_label, raw_conf = self.classify(frame[y1:y2, x1:x2])
+                label = primary.severity.update(raw_label)
+                confidence = round(raw_conf * 100 if raw_conf <= 1 else raw_conf, 2)
+                primary.rating = (label, confidence if label == raw_label else None)
+                primary.rated_at = now
+        fire_severity, fire_severity_conf = primary.rating if primary else (None, None)
         threat_score = 0
         if fire:
             threat_score = calculate_urgency_score(
@@ -153,14 +160,13 @@ class FramePipeline:
                            "box": smoke["box"]},
                 behavior=behavior["smoke_behavior"])
 
-        boxes = []
-        for idx, d in enumerate(detections):
-            if confirmed.get(d["label"]):
-                boxes.append(self._box_payload(d, idx))
-        for label in ("fire", "smoke"):
-            if confirmed[label] and not any(d["label"] == label for d in detections):
-                # A retained video overlay cannot be projected using a new camera pose.
-                boxes.append({**self._box_payload(primary[label], 0), "held": True})
+        boxes = [{**self._box_payload(t.last, i), "trackId": t.number,
+                  "primary": t is primary, "held": not t.current}
+                 for i, t in enumerate(tracks) if t.current or t is primary]
+        if smoke:
+            boxes.extend(self._box_payload(d, i) for i, d in enumerate(smoke_boxes))
+            if not smoke_boxes:
+                boxes.append({**self._box_payload(smoke, 0), "held": True})
 
         return {
             "timestamp": timestamp,

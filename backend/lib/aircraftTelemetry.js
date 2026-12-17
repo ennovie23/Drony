@@ -9,6 +9,8 @@ function validFlight(f) {
     (f.latitude == null) === (f.longitude == null) &&
     optional(f.distanceHomeM, 0, 20100000) && optional(f.altitudeM, -10000, 20000) && optional(f.speedMs, 0, 200) &&
     optional(f.climbMs, -200, 200) && optional(f.headingDeg, 0, 360) &&
+    optional(f.cameraAgeMs, 0, 86400000) && optional(f.cameraPitchDeg, -180, 180) &&
+    optional(f.cameraYawDeg, -360, 360) && optional(f.cameraRollDeg, -180, 180) &&
     optional(f.gpsLevel, 0, 5) && optional(f.satellites, 0, 255) && typeof f.mode === 'string' && f.mode.length <= 64 &&
     typeof f.flying === 'boolean' && typeof f.motorsOn === 'boolean'
   );

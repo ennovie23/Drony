@@ -92,7 +92,7 @@ def bind_when_free(make_server, port, timeout_s=15.0, interval_s=0.25):
             time.sleep(interval_s)
 
 
-def start_stream_server(port, latest, capture, pause=None, bind_timeout_s=15.0, source=None):
+def start_stream_server(port, latest, capture, pause=None, bind_timeout_s=15.0, source=None, review=None):
     """Serves GET /stream (MJPEG), GET /status, and POST /capture, /pause, /resume
     on a daemon thread."""
     pause = pause or PauseState()
@@ -101,15 +101,16 @@ def start_stream_server(port, latest, capture, pause=None, bind_timeout_s=15.0, 
         def _cors(self):
             self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
 
         def do_OPTIONS(self):
             self.send_response(204)
             self._cors()
             self.end_headers()
 
-        def _json(self, payload):
+        def _json(self, payload, status=200):
             body = json.dumps(payload).encode()
-            self.send_response(200)
+            self.send_response(status)
             self._cors()
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -117,12 +118,23 @@ def start_stream_server(port, latest, capture, pause=None, bind_timeout_s=15.0, 
             self.wfile.write(body)
 
         def do_POST(self):
+            if review and urlsplit(self.path).path == "/review":
+                origin = self.headers.get("Origin")
+                if (origin and urlsplit(origin).hostname not in ("localhost", "127.0.0.1", "::1")) or (
+                        self.headers.get_content_type() != "application/json"):
+                    return self._json({"error": "Local JSON requests only."}, 403)
+                if pause.paused or not latest.is_fresh():
+                    return self._json({"error": "Resume a fresh video feed first."}, 409)
+                status, result = review.request()
+                return self._json(result, status)
             actions = {"/capture": capture.request, "/pause": pause.pause, "/resume": pause.resume}
             action = actions.get(urlsplit(self.path).path)
             if action is None:
                 self.send_error(404)
                 return
             action()
+            if review and pause.paused:
+                review.clear()
             self._json({"success": True, "paused": pause.paused})
 
         def do_GET(self):

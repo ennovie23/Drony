@@ -60,6 +60,16 @@ export default function MapPage() {
             <section>
                 <h2><Flame size={16} color="var(--orange)" /> Fire watch</h2>
                 <strong>{observation.status}</strong>
+                {!!observation.points.length && <details open={observation.points.length === 1}>
+                    <summary>Estimated flame bases · {observation.points.length}</summary>
+                    {observation.points.map(p => <button key={p.id} className={styles.report} onClick={() => locate('fire', [p])}>
+                        {p.bearingDeg == null ? 'Below aircraft' : Math.round(p.rangeM) + ' m at ' + (Math.round(p.bearingDeg) % 360) + '°'}
+                        {' · '}{pending.find(item => item.id === p.id)?.label ?? 'Show on map'}
+                        <span>≈ {p.lat.toFixed(5)}, {p.lng.toFixed(5)} · {p.confidence}% detection</span>
+                        <span>{p.spanM == null ? 'Width unavailable' : 'Projected box width ≈ ' + p.spanM.toFixed(1) + ' m'} · Pose gap {p.poseSkewMs} ms</span>
+                    </button>)}
+                    <p>Dashed lines show ground offsets from the aircraft at frame time. Elevation, timing and camera calibration can shift estimates across streets. <Link to="/settings/camera">Check projection</Link></p>
+                </details>}
                 {result?.fire && <p>{result.fire.confidence}% confidence · {result.fire.severity || 'Unrated'} · {result.fire.trend || 'Monitoring'} · Threat {result.threatScore}/100</p>}
                 {result?.smoke && <p>Smoke confidence {result.smoke.confidence}% · {result.smoke.trend || 'Monitoring'}</p>}
                 <div className={styles.coverage}>
@@ -108,10 +118,6 @@ export default function MapPage() {
                     fireMap.setSelection(id);
                     locate('fire', [p]);
                 }}>Inspect another group · {p.confidence}%<span>{p.lat.toFixed(6)}, {p.lng.toFixed(6)}</span></button>)}
-                {pending.map(p => <button key={p.id} className={styles.report} onClick={() => locate('fire', [p])}>
-                    {p.label} · Locate
-                    <span>{p.lat.toFixed(6)}, {p.lng.toFixed(6)}</span>
-                </button>)}
                 {fireMap.issue && <p>{fireMap.issue}</p>}
                 {scope === 'zone' && <p>Two frames must project onto the same roof within 5 s. Check camera elevation and verify each location visually.</p>}
                 <p><Link to="/fire">Fire review</Link> · <Link to="/settings/camera">Camera setup</Link> · <Link to="/settings/testing?demo=fire">Simulation</Link></p>
