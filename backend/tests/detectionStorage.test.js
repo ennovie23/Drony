@@ -54,6 +54,20 @@ async function serve(options) {
 
 const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
+test('unverified evidence and withheld score survive persistence and live polling', async () => {
+  const saved = [];
+  const db = { frameAssessment: { create: async ({ data }) => { saved.push(data); return data; } } };
+  const { base, close } = await serve({ db });
+  try {
+    const boxes = [{ label: 'fire', verification: { state: 'screen', screen: 'cell phone' } }];
+    await post(base, { ...FIRE, boxes, fireSeverity: null, threatScore: null });
+    const latest = (await (await fetch(base + '/latest')).json()).data;
+    assert.deepEqual(latest.boxes, boxes);
+    assert.equal(latest.threatScore, null);
+    assert.equal(saved[0].threatScore, null);
+  } finally { await close(); }
+});
+
 test('every frame reaches the live view, only some are saved', async () => {
   const saved = [];
   const db = { frameAssessment: { create: async ({ data }) => { saved.push(data); return data; } } };

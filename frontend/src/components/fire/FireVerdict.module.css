@@ -13,6 +13,14 @@
 .clear { background: var(--ok-soft); color: var(--ok); font-weight: 600; font-size: 20px; }
 .idle { background: var(--surface-sunken); color: var(--text-muted); font-weight: 600; font-size: 20px; }
 
+.context {
+    display: grid;
+    gap: 4px;
+    font-size: 13px;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+}
+
 .confs {
     display: grid;
     grid-template-columns: 1fr 1fr;

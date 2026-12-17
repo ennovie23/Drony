@@ -70,18 +70,22 @@ function FirePanel({ detector, result, active }) {
     let verdict = 'Waiting for assessment';
     if (detector.state === 'offline') verdict = 'Station offline';
     else if (['paused', 'stopped'].includes(detector.state)) verdict = 'Analysis off';
-    else if (active) verdict = hazard ? (hazard === 'fire' ? 'Fire detected' : 'Smoke detected') : 'No fire or smoke';
+    else if (active) verdict = hazard ? (hazard === 'fire' ? result.verification.title : 'Smoke detected') : 'No fire or smoke';
+    const uncertain = hazard === 'fire' && !result.verification.verified;
     if (!hazard && blocks.length) verdict = 'Recent fire match · Check map';
     return <section className={styles.panel}>
         <div className={styles.head}>
             <h2><Flame size={19} color="var(--orange)" /> Fire detection</h2>
             <Link className={styles.more} to="/fire">Review <ArrowUpRight size={14} /></Link>
         </div>
-        <div className={hazard || blocks.length ? styles.danger : active ? styles.good : styles.idle} role="status">
-            {verdict}{hazard && ' · Threat ' + result.threatScore}
+        <div className={uncertain ? styles.pendingFire : hazard || blocks.length ? styles.danger : active ? styles.good : styles.idle} role="status">
+            {verdict}{hazard && !uncertain && result.threatScore != null && ' · Threat ' + result.threatScore}
         </div>
+        {uncertain && <small>{result.verification.detail} · Primary box withheld</small>}
+        {hazard === 'fire' && !!result.verification.objects.length &&
+            <small>In view · {result.verification.objects.join(', ')}</small>}
         {detector.error && <p role="alert">{detector.error}</p>}
-        {hazard === 'fire' && videoSource === 'dji' && <Link to="/map" className={styles.more}>
+        {hazard === 'fire' && videoSource === 'dji' && (!uncertain || point) && <Link to="/map" className={styles.more}>
             {point ? 'Est. ground offset ' + Math.round(point.rangeM) + ' m' +
                 (point.bearingDeg == null ? ' · Below aircraft' : ' · ' + (Math.round(point.bearingDeg) % 360) + '°') :
                 observation.status.replace('Fire detected · ', '')}
@@ -159,7 +163,7 @@ export default function Live() {
         <div className={styles.missionBar}>
             <div><strong>Mission view</strong>{mode === 'auto' && <span>Auto · {currentView}</span>}</div>
             <Segmented value={mode} options={modes} onChange={changeMode} />
-            {!panels.fire && alert && <button className={styles.alert} onClick={() => changeMode(panels.flood ? 'both' : 'fire')}>{result.fire ? 'Fire' : 'Smoke'} detected · Show</button>}
+            {!panels.fire && alert && <button className={styles.alert} onClick={() => changeMode(panels.flood ? 'both' : 'fire')}>{result.fire ? result.verification.title : 'Smoke detected'} · Show</button>}
             {!panels.flood && sensor.status === 'connected' && sensor.gated &&
                 <button className={styles.prompt} onClick={() => changeMode(panels.fire ? 'both' : 'flood')}>
                     {sensor.drops.size ? 'Float deployed' : 'Float connected'} · Show</button>}

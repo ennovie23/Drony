@@ -75,7 +75,8 @@
 .toggle span::before { content: ''; display: block; width: 16px; height: 16px; border-radius: 50%; background: white; }
 .toggle[aria-checked="true"] span { background: #088675; }
 .toggle[aria-checked="true"] span::before { margin-left: auto; }
-.panel .idle, .panel .good, .panel .danger {
+.panel .pendingFire { background: var(--yellow); color: var(--on-yellow); }
+.panel .idle, .panel .good, .panel .danger, .panel .pendingFire {
     margin: 18px 0 14px; font-size: 13px; padding: 10px 12px; border-radius: 6px; font-weight: 520;
 }
 .idle { background: var(--surface-sunken); color: var(--text-muted); }

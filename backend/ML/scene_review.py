@@ -9,6 +9,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from fire_context import ContextGate, bounds, mask_matches, surroundings
+
 WEIGHTS = Path(__file__).resolve().parent / "optional"
 MASK = "fire_seg_yolo11n.pt"
 CONTEXT = "ssdlite320_mobilenet_v3_large_coco-a79551df.pth"
@@ -16,7 +18,6 @@ HASHES = {
     MASK: "51f50926a8170b97a12da0c44a8e4e7fd38196c1284ea8459ab21287f0ae0c28",
     CONTEXT: "a79551df90c79834bcd3bb3845ef9d966b5449a3a9b2833ae8404778ca5d65d2",
 }
-OBJECTS = {"person", "bicycle", "car", "motorcycle", "bus", "truck", "boat", "train", "airplane"}
 
 
 def verified(name):
@@ -24,15 +25,6 @@ def verified(name):
     if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != HASHES[name]:
         raise ValueError("Missing or unverified weights")
     return path
-
-
-def near(x, y, boxes):
-    # Image proximity only, within half a box dimension (minimum 5% margin).
-    for x1, y1, x2, y2 in boxes:
-        dx, dy = max(5, (x2-x1)/2), max(5, (y2-y1)/2)
-        if x1-dx <= x <= x2+dx and y1-dy <= y <= y2+dy:
-            return True
-    return False
 
 
 def matched_mask(mask, boxes):
@@ -48,34 +40,51 @@ class SceneReview:
     def __init__(self):
         self.lock = threading.Lock()
         self.busy = threading.Lock()
+        self.manual = threading.Lock()
+        self.gate = ContextGate(self)
         self.latest = None
         self.segmenter = None
         self.context = None
 
     def offer(self, frame, payload):
+        primary = next((b for b in payload.get("boxes", []) if b.get("primary")), None)
+        with self.gate.lock:
+            rec = self.gate.records.get(primary.get("trackId")) if primary else None
         with self.lock:
-            self.latest = (frame, payload) if payload["fireDetected"] else None
+            self.latest = (frame, payload, rec) if payload["fireDetected"] else None
 
     def clear(self):
+        self.gate.reset()
         with self.lock:
             self.latest = None
 
     def request(self):
-        if not self.busy.acquire(blocking=False):
+        if not self.manual.acquire(blocking=False):
             return 409, {"error": "Review already running."}
+        if not self.busy.acquire(timeout=1.5):
+            self.manual.release()
+            return 409, {"error": "Automatic review busy. Try again."}
         try:
             with self.lock:
                 pair = self.latest
             if pair:
-                frame, payload = pair
+                frame, payload, rec = pair
                 age = time.time() - datetime.fromisoformat(payload["timestamp"]).timestamp()
-                boxes = [[b[k] for k in ("bboxX1", "bboxY1", "bboxX2", "bboxY2")]
-                         for b in payload["boxes"] if b["label"] == "fire" and b.get("primary") and not b.get("held")]
+                boxes = [bounds(b) for b in payload["boxes"]
+                         if b["label"] == "fire" and b.get("primary") and not b.get("held")]
                 if 0 <= age < 3 and boxes:
-                    return 200, self.analyze(frame, payload, boxes)
+                    result = self.analyze(frame, payload, boxes)
+                    # Manual disagreement can revoke a track, never authorize mapping.
+                    if rec and result.get("reason") != "match":
+                        with self.gate.lock:
+                            rec.update(time.monotonic(), boxes[0], result, result["reason"])
+                    if rec and rec.screen:
+                        result.update(reason="screen", screen=rec.screen, severity=None)
+                    return 200, result
             return 409, {"error": "Waiting for a current confirmed fire box."}
         finally:
             self.busy.release()
+            self.manual.release()
 
     def segment(self, frame, boxes):
         if self.segmenter is None:
@@ -94,7 +103,7 @@ class SceneReview:
             mask[roi] = result.masks.data.any(dim=0).cpu().numpy()
         return matched_mask(mask, boxes)
 
-    def objects(self, frame, boxes):
+    def detect_objects(self, frame):
         import torch
         from torchvision.models.detection import (
             ssdlite320_mobilenet_v3_large, SSDLite320_MobileNet_V3_Large_Weights)
@@ -108,25 +117,22 @@ class SceneReview:
         with torch.inference_mode():
             image = torch.from_numpy(rgb).permute(2, 0, 1).float() / 255
             output = self.context([image])[0]
-        found = set()
-        for box, score, label in zip(output["boxes"], output["scores"], output["labels"]):
-            if score < .6:
-                break
-            name = labels[int(label)]
-            x1, y1, x2, y2 = box.tolist()
-            if name in OBJECTS and near((x1+x2)/6.4, (y1+y2)/6.4, boxes):
-                found.add(name)
-        return sorted(found)
+        return [(labels[int(label)], float(score), tuple(v/3.2 for v in box.tolist()))
+                for box, score, label in zip(output["boxes"], output["scores"], output["labels"])
+                if score >= .30]
+
+    @staticmethod
+    def preview(frame):
+        h, w = frame.shape[:2]
+        scale = min(1, 1920/max(w, h))
+        return cv2.resize(frame, (round(w*scale), round(h*scale)))
 
     def analyze(self, frame, payload, boxes):
         start = time.monotonic()
-        # Bound full-resolution mask allocation even for large source files.
-        h, w = frame.shape[:2]
-        scale = min(1, 1920/max(w, h))
-        preview = cv2.resize(frame, (round(w*scale), round(h*scale)))
+        preview = self.preview(frame)
         response = {"timestamp": payload["timestamp"], "severity": payload["fireSeverity"],
                     "source": payload["source"], "frameIndex": payload["frameIndex"],
-                    "objects": None, "framePercent": None}
+                    "objects": None, "screen": None, "framePercent": None}
         try:
             mask = self.segment(preview, boxes)
             response["framePercent"] = float(np.count_nonzero(mask)*100/mask.size)
@@ -134,11 +140,16 @@ class SceneReview:
             print("Review segmentation unavailable:", exc, flush=True)
             mask = None
         try:
-            response["objects"] = self.objects(preview, boxes)
+            response.update(surroundings(boxes[0], self.detect_objects(preview)))
         except Exception as exc:
             print("Review context unavailable:", exc, flush=True)
+        response["reason"] = ("screen" if response["screen"] else
+                              "unavailable" if mask is None or response["objects"] is None else
+                              "match" if mask_matches(mask, boxes[0]) else "noMask")
+        if response["reason"] != "match":
+            response["severity"] = None
         if mask is None and response["objects"] is None:
-            return {"error": "Optional models unavailable. Check ML/optional and the detector log."}
+            response["error"] = "Optional models unavailable. Check ML/optional and the detector log."
         if mask is not None:
             contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
             cv2.drawContours(preview, contours, -1, (0, 230, 255), 2)

@@ -1,3 +1,11 @@
+import { corroborated, fireAssessment } from './fireVerification.js';
+
+function overlayLabel(box) {
+    if (box.label !== 'fire' || !box.verification) return box.label;
+    if (box.verification.screen) return 'possible screen';
+    return corroborated(box) ? 'fire' : 'suspected fire';
+}
+
 // Mappers between the backend's ML payloads and the shapes the Fire page renders.
 
 // Confidence may arrive as a 0–1 fraction or a 0–100 percent; render as "85.2".
@@ -23,7 +31,7 @@ export function toUiSnapshot(entry) {
         trigger: entry.trigger,
         detections: (a.boxes ?? []).map((b) => ({
             id: b.id,
-            label: b.label,
+            label: overlayLabel(b),
             confidence: b.confidence,
             box: { x: b.bboxX1, y: b.bboxY1, w: b.bboxX2 - b.bboxX1, h: b.bboxY2 - b.bboxY1 },
         })),
@@ -52,7 +60,8 @@ export function toModelResult(d) {
     return {
         timestamp: d.timestampPHT || d.timestamp,
         primaryHazard: d.primaryHazard ?? (fire ? 'fire' : smoke ? 'smoke' : null),
-        threatScore: d.threatScore ?? 0,
+        verification: fire ? fireAssessment(d.boxes) : null,
+        threatScore: d.threatScore === null ? null : d.threatScore ?? 0,
         fire: fire
             ? { ...fire, confidence: formatPercent(fire.confidence), severityConf: formatPercent(fire.severityConf), trendSlope: formatSlope(fire.trendSlope) }
             : null,
@@ -69,7 +78,7 @@ export const latestDetections = (snapshots) => snapshots[0]?.detections ?? [];
 // the frame overlays render (origin + size percentages).
 export const toDetection = (d, idx) => ({
     id: d.id ?? idx,
-    label: d.label,
+    label: overlayLabel(d),
     confidence: Number(d.confidence),
     box: { x: d.bboxX1, y: d.bboxY1, w: d.bboxX2 - d.bboxX1, h: d.bboxY2 - d.bboxY1 },
 });

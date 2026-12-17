@@ -1,3 +1,4 @@
+import { corroborated } from './fireVerification.js';
 import { toModelResult } from './snapshots.js';
 import { bearing } from './observations.js';
 import { metresBetween } from './floodSensor.js';
@@ -59,7 +60,8 @@ export function projectFire(box, f, camera = cameraDefaults) {
     const corners = f.cameraPitchDeg <= -65 && x1 > .1 && x2 < 99.9 && y1 > .1 ?
         [[x1,y1],[x2,y1],[x2,y2],[x1,y2]].map(([x,y]) => projectPixel(x, y, f, camera)) : null;
     return {
-        lat: base.lat, lng: base.lng, origin, rangeM, primary: box.primary,
+        lat: base.lat, lng: base.lng, origin, rangeM, primary: box.primary, trackId: box.trackId,
+        objects: box.verification?.objects ?? [],
         bearingDeg: rangeM < 1 ? null : bearing(origin, base),
         spanM: left && right ? metresBetween(left, right) : null,
         footprint: corners?.every(Boolean) ? corners.map(({ lat, lng }) => ({ lat, lng })) : null,
@@ -73,10 +75,14 @@ export function fireObservation({ source, running, fresh, frame, poses, now, cam
     if (source !== 'dji') return idle('Select Phantom 4 for live mapping');
     if (!running) return idle('Fire analysis inactive');
     const at = Date.parse(frame?.timestamp);
-    if (!fresh || frame?.stale || (frame?.source && frame.source !== source) || !valid(now - at, -600, maxAge)) return idle('Waiting for a current drone frame');
+    if (!fresh || frame?.stale || frame?.source !== source || !valid(now - at, -600, maxAge)) return idle('Waiting for a current drone frame');
     const result = toModelResult(frame);
     const report = (status, points = []) => ({ status, points, result, at });
     if (!result.fire) return report(result.smoke ? 'Smoke detected · Source unknown' : 'No fire or smoke in frame');
+    const fires = Array.isArray(frame.boxes) ? frame.boxes.filter(b => b?.label === 'fire') : [];
+    const eligible = fires.filter(b => corroborated(b, now - at));
+    if (!eligible.length) return report('Map withheld · ' +
+        (result.verification.verified ? 'Context check expired' : result.verification.detail));
     const missing = reason => report('Fire detected · ' + reason);
     const delay = camera?.delayMs ?? 0;
     const target = at - delay;
@@ -89,14 +95,17 @@ export function fireObservation({ source, running, fresh, frame, poses, now, cam
     const f = fixes.filter(p => usableCamera(p) && Number.isFinite(p.cameraAt) && skew(p) <= 1100)
         .sort((a, b) => skew(a) - skew(b))[0];
     if (!f) return missing('Waiting for synchronized camera angles');
-    const boxes = Array.isArray(frame.boxes) ? frame.boxes : [];
-    const points = boxes.filter(Boolean).map(b => projectFire(b, f, camera)).filter(Boolean)
+    const points = eligible.map(b => projectFire(b, f, camera)).filter(Boolean)
         .sort((a,b) => b.confidence - a.confidence);
     if (!points.length) return missing('Ground position unavailable');
     const severity = String(result.fire.severity || 'Unrated');
-    return report('Fire detected · Estimated position', points.map((p, i) => ({
+    const withheld = fires.length - points.length;
+    const status = withheld ? 'Estimated position · ' + withheld + ' withheld' : 'Fire detected · Estimated position';
+    const blocked = fires.filter(b => !eligible.includes(b)).map(b => b.trackId ?? b.id ?? 'unknown').sort().join(',');
+    const projected = points.map((p, i) => ({
         ...p, id: i, poseSkewMs: Math.round(skew(f)),
         severity: (p.primary ?? (i === 0 && p.confidence === Math.round(Number(result.fire.confidence)))) ? severity : 'Unrated',
         label: 'Est. fire · ' + p.confidence + '%',
-    })));
+    }));
+    return { ...report(status, projected), blocked };
 }

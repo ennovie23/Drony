@@ -18,6 +18,7 @@ import useNow from "../hooks/useNow";
 import ScrollStrip from "../components/shared/ScrollStrip";
 
 import { toModelResult } from "../utils/snapshots";
+import { fireAssessment } from "../utils/fireVerification";
 
 // Box coordinates are percentages; webcam boxes carry 4 decimals, so show one.
 const pct = (v) => Number(Number(v).toFixed(1));
@@ -26,7 +27,8 @@ export default function FireAssessment() {
   useNow(5000);
   const { fireSnapshots, analyzing, captureSnapshot, clearSnapshots, deleteSnapshot, videoSource, aircraftVideo, aircraft } =
     useAppData();
-  const { detector, detection, streamUrl } = useAppData();
+  const { detector, detection, streamUrl, fireMap } = useAppData();
+  const projected = fireMap.observation.points.find(p => p.primary);
   const [selectedId, setSelectedId] = useState(null);
   const [highlightId, setHighlightId] = useState(null);
 
@@ -106,7 +108,7 @@ export default function FireAssessment() {
 
       <TopBar
         title="Fire review"
-        subtitle={sourceLabel(videoSource)}
+        subtitle={sourceLabel(snap?.assessment?.source ?? videoSource)}
         actions={
           <>
             <Link to="/settings/diagnostics">Diagnostics</Link>
@@ -175,7 +177,8 @@ export default function FireAssessment() {
                 <span className={styles.snapMeta}>
                   <span className="mono">{s.fireConfidence}%</span> ·{" "}
                   <span className={styles[toneFor(SEVERITY_TONE, s.severity)]}>
-                    {formatStatus(s.severity)}
+                    {s.assessment?.fireDetected && !s.severity ?
+                        fireAssessment(s.assessment.boxes).title : formatStatus(s.severity)}
                   </span>
                 </span>
                 <span className={styles.snapMeta}>
@@ -255,6 +258,7 @@ export default function FireAssessment() {
             <FireVerdict
               cameraReceiving={aircraft.previewFresh || aircraftVideo.fresh}
               result={result}
+              projected={snap ? null : projected}
               live={snap ? Boolean(snap.assessment) : live}
               meta={snap ? <span>Frame <span className="mono">{snap.frame}</span></span> : live ? "Live" : detector.state}
             />

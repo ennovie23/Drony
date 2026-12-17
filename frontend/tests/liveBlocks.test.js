@@ -9,7 +9,8 @@ import { overlays } from '../src/utils/floodScene.js';
 
 const pose = { latitude: exampleBlock.lat, longitude: exampleBlock.lng, altitudeM: 40, flying: true,
     gpsLevel: 5, cameraPitchDeg: -90, cameraYawDeg: 0, cameraRollDeg: 0 };
-const box = { label: 'fire', confidence: .94, bboxX1: 43, bboxX2: 57, bboxY1: 34, bboxY2: 50 };
+const box = { verification: { state: 'corroborated', reason: 'match', checks: 2, ageMs: 250, objects: [], screen: null },
+    label: 'fire', confidence: .94, bboxX1: 43, bboxX2: 57, bboxY1: 34, bboxY2: 50 };
 const point = (x, y) => ({ lng: x / 1e5, lat: y / 1e5 });
 const rect = (x1, y1, x2, y2) => [point(x1,y1), point(x1,y2), point(x2,y2), point(x2,y1)];
 const site = { name: 'Test', group: [{ id: 'one', center: point(5,5), roofs: [], rings: [rect(0,0,10,10)] }] };
@@ -57,7 +58,7 @@ test('drone frames identify Kitang and Kanduli plus a second block without roofs
         getBytes: async (p,n) => ({ data: bytes.buffer.slice(bytes.byteOffset+p, bytes.byteOffset+p+n) }),
     }));
     const obs = at => fireObservation({ source: 'dji', running: true, fresh: true, now: at,
-        poses: [{ ...pose, at, cameraAt: at }], frame: { timestamp: new Date(at).toISOString(),
+        poses: [{ ...pose, at, cameraAt: at }], frame: { source: 'dji', timestamp: new Date(at).toISOString(),
             fireDetected: true, fireConfidence: 94, fireSeverity: 'Severe', boxes: [box, box] } });
     const first = await matchBlocks(obs(1000).points, lookup);
     const second = await matchBlocks(obs(2000).points, lookup);

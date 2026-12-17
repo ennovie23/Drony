@@ -20,6 +20,18 @@ test('maps boxes to percent rects', () => {
     assert.equal(ui.frame, 1);
 });
 
+test('screen overlap remains visible without a threat score in both live and saved results', () => {
+    const box = { label: 'fire', confidence: .9, primary: true, verification: {
+        state: 'screen', reason: 'screen', screen: 'cell phone', objects: ['cell phone', 'person'],
+    } };
+    const data = { boxes: [box], fireDetected: true, fireConfidence: 90, threatScore: null };
+    assert.equal(toDetection(box, 0).label, 'possible screen');
+    assert.equal(toUiSnapshot(entry(data)).detections[0].label, 'possible screen');
+    assert.equal(toModelResult(data).threatScore, null);
+    assert.equal(toModelResult(data).verification.verified, false);
+    assert.equal(toModelResult(data).verification.blocked, 1);
+});
+
 test('uppercases severity', () => {
     assert.equal(toUiSnapshot(entry({ fireDetected: true, fireSeverity: 'Severe' })).severity, 'SEVERE');
 });

@@ -20,7 +20,7 @@ export function snapshotToRow(entry, { resolvedAt = null } = {}) {
     smokeConfidence: num(a.smokeConfidence),
     smokeTrend: a.smokeTrend ?? null,
     smokeTrendSlope: num(a.smokeTrendSlope),
-    threatScore: Number.isInteger(a.threatScore) ? a.threatScore : 0,
+    threatScore: Number.isInteger(a.threatScore) ? a.threatScore : a.threatScore === null ? null : 0,
     boxes: Array.isArray(a.boxes) ? a.boxes : [],
     snapshotId: entry.id,
     imageUrl: entry.imageUrl?.startsWith('https://') ? entry.imageUrl : null,

@@ -64,7 +64,7 @@ export function createDetectionsRouter({ db = prisma, saveIntervalMs = envSaveIn
       smokeConfidence: payload.smokeConfidence ?? null,
       smokeTrend: payload.smokeTrend ?? null,
       smokeTrendSlope: payload.smokeTrendSlope ?? null,
-      threatScore: payload.threatScore ?? 0,
+      threatScore: payload.threatScore === null ? null : payload.threatScore ?? 0,
       boxes: payload.boxes ?? [],
     };
     latestAssessmentCache = { id: randomUUID(), ...data, source: payload.source, receivedAt: now() };

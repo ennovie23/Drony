@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { contextLabel } from '../../utils/fireVerification';
 import { Button, Card } from '../ui';
 import styles from '../../pages/FireAssessment.module.css';
 
@@ -36,15 +37,16 @@ export default function SceneReview({ streamUrl, source, ready }) {
                 {busy ? 'Checking frame…' : 'Analyze latest fire'}
             </Button>
             {!sample && !busy && <span className="muted">{ready ?
-                'Runs additional models once on the strongest current detection.' :
-                'Available during a confirmed fire detection.'}</span>}
+                'Review the strongest box in a frozen frame.' :
+                'Available when a current fire box is visible.'}</span>}
             {sample?.error ? <span role="alert">{sample.error}</span> : sample && <>
                 <strong>Frozen frame {sample.frameIndex} · {new Date(sample.timestamp).toLocaleTimeString()}</strong>
                 {sample.jpeg && <img src={'data:image/jpeg;base64,' + sample.jpeg} alt="Sampled frame with cyan detector box and any matching mask outlined in yellow" />}
+                <strong>{contextLabel(sample)}</strong>
                 <span>Visual severity · {sample.severity || 'Unrated'}</span>
                 <span>{maskLabel(sample.framePercent)}</span>
                 <span>Nearby in image · {sample.objects?.join(', ') ||
-                    (sample.objects ? 'No people or vehicles detected' : 'Context unavailable')}</span>
+                    (sample.objects ? 'No nearby objects recognized' : 'Context unavailable')}</span>
                 <span className="muted">Yellow marks the mask inside the cyan box. Image overlap cannot establish ground area, exposure or safety. Review took {sample.elapsedMs} ms.</span>
                 <Button size="sm" onClick={() => setSample(null)}>Dismiss</Button>
             </>}

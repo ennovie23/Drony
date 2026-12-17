@@ -66,11 +66,15 @@ export default function MapPage() {
                         {p.bearingDeg == null ? 'Below aircraft' : Math.round(p.rangeM) + ' m at ' + (Math.round(p.bearingDeg) % 360) + '°'}
                         {' · '}{pending.find(item => item.id === p.id)?.label ?? 'Show on map'}
                         <span>≈ {p.lat.toFixed(5)}, {p.lng.toFixed(5)} · {p.confidence}% detection</span>
+                        {!!p.objects.length && <span>Nearby in image · {p.objects.join(', ')}</span>}
                         <span>{p.spanM == null ? 'Width unavailable' : 'Projected box width ≈ ' + p.spanM.toFixed(1) + ' m'} · Pose gap {p.poseSkewMs} ms</span>
                     </button>)}
                     <p>Dashed lines show ground offsets from the aircraft at frame time. Elevation, timing and camera calibration can shift estimates across streets. <Link to="/settings/camera">Check projection</Link></p>
                 </details>}
-                {result?.fire && <p>{result.fire.confidence}% confidence · {result.fire.severity || 'Unrated'} · {result.fire.trend || 'Monitoring'} · Threat {result.threatScore}/100</p>}
+                {result?.fire && <p>{result.fire.confidence}% primary detection · {result.verification.title}
+                    {result.verification.verified && result.threatScore != null &&
+                        ' · ' + result.fire.severity + ' · ' + (result.fire.trend || 'Monitoring') + ' · Threat ' + result.threatScore + '/100'}
+                </p>}
                 {result?.smoke && <p>Smoke confidence {result.smoke.confidence}% · {result.smoke.trend || 'Monitoring'}</p>}
                 <div className={styles.coverage}>
                     <Segmented value={scope} options={[{ key: 'block', label: 'Blocks' }, { key: 'zone', label: 'Buildings' }]}
@@ -92,7 +96,7 @@ export default function MapPage() {
                         <i style={{ background: blockColors.nearby }} />Nearby {zones.filter(z => z.level === 'nearby').length}
                     </div>}
                     <p>{blocks.length ? 'Red marks a matched block. Coverage estimates the share of its area covered by repeated fire boxes over 30 s. Unseen areas remain unknown.' :
-                        'Two fire detections in separate frames within 5 s identify a street block automatically.'}</p>
+                        'Only visually corroborated boxes can be mapped. Two projected frames within 5 s identify a street block.'}</p>
                     <details>
                         <summary>How coverage works</summary>
                         <p>Point the camera down at least 65° below horizontal. The app projects complete flame boxes onto the configured surface and counts overlapping areas once. Partial or angled views may only locate a block.</p>

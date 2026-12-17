@@ -129,6 +129,7 @@ def analyse(pipeline, frame, received=None):
     frame_index += 1
     frame_payload = pipeline.process(frame, frame_index, received or datetime.now(timezone.utc).isoformat())
     frame_payload['source'] = video_source
+    review.gate.apply(frame, frame_payload, pipeline.tracks)
     review.offer(frame, frame_payload)
     send_frame_assessment(frame_payload)
     return frame_payload

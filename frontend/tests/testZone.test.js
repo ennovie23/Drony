@@ -69,10 +69,11 @@ test('the clicked road creates a new float route with genuine local street match
 test('two airborne frames match one Manila building, never the adjacent road or duplicate boxes', async () => {
     const pose = { latitude: defaultHouse.lat, longitude: defaultHouse.lng, altitudeM: 40,
         flying: true, gpsLevel: 5, cameraPitchDeg: -90, cameraYawDeg: 0, cameraRollDeg: 0 };
-    const box = { label: 'fire', confidence: .95, bboxX1: 45, bboxX2: 55, bboxY1: 35, bboxY2: 50 };
+    const box = { verification: { state: 'corroborated', reason: 'match', checks: 2, ageMs: 250, objects: [], screen: null },
+        label: 'fire', confidence: .95, bboxX1: 45, bboxX2: 55, bboxY1: 35, bboxY2: 50 };
     const observation = at => fireObservation({
         source: 'dji', running: true, fresh: true, now: at, poses: [{ ...pose, at, cameraAt: at }],
-        frame: { timestamp: new Date(at).toISOString(), fireDetected: true, fireConfidence: 95,
+        frame: { source: 'dji', timestamp: new Date(at).toISOString(), fireDetected: true, fireConfidence: 95,
             fireSeverity: 'Moderate', boxes: [box, box] },
     });
     const results = await matchFrame([...observation(1000).points, road], archive);

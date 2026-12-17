@@ -9,13 +9,39 @@ const pose = {
     latitude: base.lat, longitude: base.lng, altitudeM: 40, flying: true, gpsLevel: 5,
     cameraPitchDeg: -45, cameraYawDeg: 0, cameraRollDeg: 0, at: 10000, cameraAt: 10000,
 };
-const box = { label: 'fire', bboxX1: 40, bboxX2: 60, bboxY1: 28, bboxY2: 50, confidence: .92 };
+const verification = { state: 'corroborated', reason: 'match', checks: 2, ageMs: 250, objects: [], screen: null };
+const box = { verification, label: 'fire', bboxX1: 40, bboxX2: 60, bboxY1: 28, bboxY2: 50, confidence: .92 };
 const frame = {
+    source: 'dji',
     timestamp: new Date(10000).toISOString(), fireDetected: true, fireConfidence: 92,
     fireSeverity: 'Moderate', fireTrend: 'Growing', boxes: [box], threatScore: 65,
 };
 const observe = (options = {}) => fireObservation({
     source: 'dji', fresh: true, running: true, now: 10400, poses: [pose], frame, ...options,
+});
+
+test('no map points without current, repeated visual evidence for this box', () => {
+    for (const patch of [{ verification: undefined }, { confidence: .69 }, { held: true },
+        ...[{ state: 'suspected' }, { state: 'unverified' }, { reason: 'noMask' }, { checks: 1 },
+            { ageMs: 3300 }, { ageMs: null }, { screen: 'cell phone' }, { objects: null }]
+            .map(v => ({ verification: { ...verification, ...v } }))]) {
+        const result = observe({ frame: { ...frame, boxes: [{ ...box, ...patch }] } });
+        assert.equal(result.points.length, 0);
+        assert.match(result.status, /withheld/);
+        assert.ok(result.result.fire);
+    }
+    assert.equal(observe({ frame: { ...frame, source: undefined } }).points.length, 0);
+});
+
+test('screen detections never borrow permission or pass severity to a valid neighbor', () => {
+    const screen = { ...box, primary: true, verification: { ...verification, state: 'screen',
+        reason: 'screen', screen: 'cell phone' } };
+    const second = { ...box, primary: false, bboxX1: 70, bboxX2: 75 };
+    const report = observe({ frame: { ...frame, boxes: [screen, second] } });
+    assert.equal(report.points.length, 1);
+    assert.equal(report.points[0].severity, 'Unrated');
+    assert.equal(report.result.verification.verified, false);
+    assert.match(report.status, /1 withheld/);
 });
 
 test('a downward camera projects under the drone and a tilted camera projects ahead', () => {

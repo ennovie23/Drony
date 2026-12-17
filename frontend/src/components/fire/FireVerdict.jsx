@@ -6,14 +6,16 @@ import { formatStatus } from '../ui/format';
 // What the fire model says right now (or about one saved frame), in the order an operator
 // reads it: is there fire or smoke, how sure is the model, how bad, and which way is it going.
 // `result` comes from toModelResult(); `live` is false when no frames are arriving.
-export default function FireVerdict({ result, live = true, meta, compact = false, cameraReceiving = false }) {
+export default function FireVerdict({ result, projected, live = true, meta, compact = false, cameraReceiving = false }) {
     const hazard = live ? result?.primaryHazard : null;
+    const review = hazard === 'fire' ? result.verification : null;
+    const uncertain = review && !review.verified;
     const score = result?.threatScore ?? 0;
     const tone = hazard ? (threatTone(score) === 'ok' ? 'caution' : threatTone(score)) : null;
 
     let headline;
     if (!live) headline = cameraReceiving ? 'Waiting for assessment' : 'No camera feed';
-    else if (hazard === 'fire') headline = 'Fire detected';
+    else if (hazard === 'fire') headline = review.title;
     else if (hazard === 'smoke') headline = 'Smoke detected';
     else headline = 'No fire or smoke';
 
@@ -22,7 +24,7 @@ export default function FireVerdict({ result, live = true, meta, compact = false
 
     return (
         <Card title="Fire watch" meta={meta}>
-            <div className={`${styles.banner} ${tone ? styles[tone] : live ? styles.clear : styles.idle}`} role="status">
+            <div className={`${styles.banner} ${uncertain ? styles.caution : tone ? styles[tone] : live ? styles.clear : styles.idle}`} role="status">
                 {headline}
             </div>
 
@@ -39,7 +41,16 @@ export default function FireVerdict({ result, live = true, meta, compact = false
                 </div>
             )}
 
-            {live && <ThreatScale score={score} />}
+            {review && <div className={styles.context}>
+                <strong>{review.detail}</strong>
+                {review.objects.length > 0 && <span>In view near box · {review.objects.join(', ')}</span>}
+                {review.verified && projected?.spanM != null && <span>
+                    Estimated box width on surface · {projected.spanM.toFixed(1)} m
+                </span>}
+                {review.blocked > 0 && <span>Withheld from map · {review.blocked}</span>}
+                {uncertain && <span>Verify the scene before interpreting severity.</span>}
+            </div>}
+            {live && !uncertain && result?.threatScore != null && <ThreatScale score={score} />}
 
             {live && !compact && (
                 <div className={styles.rows}>
@@ -47,18 +58,18 @@ export default function FireVerdict({ result, live = true, meta, compact = false
                         rows={[
                             {
                                 label: 'Visual severity',
-                                value: result?.fire?.severity ? (
+                                value: !uncertain && result?.fire?.severity ? (
                                     <Chip tone={toneFor(SEVERITY_TONE, result.fire.severity)}>
                                         {formatStatus(result.fire.severity)}
                                         {result.fire.severityConf ? ` · ${result.fire.severityConf}%` : ''}
                                     </Chip>
                                 ) : (
-                                    <span className={styles.none}>None</span>
+                                    <span className={styles.none}>{review ? 'Unrated' : 'None'}</span>
                                 ),
                             },
                             {
                                 label: 'Fire in frame',
-                                value: result?.fire?.trend ? (
+                                value: !uncertain && result?.fire?.trend ? (
                                     <Chip tone={toneFor(BEHAVIOR_TONE, result.fire.trend)} value={result.fire.trend} />
                                 ) : (
                                     <span className={styles.none}>Standby</span>
@@ -69,7 +80,7 @@ export default function FireVerdict({ result, live = true, meta, compact = false
                                 value: result?.smoke?.trend ? (
                                     <Chip tone={toneFor(BEHAVIOR_TONE, result.smoke.trend)} value={result.smoke.trend} />
                                 ) : (
-                                    <span className={styles.none}>Clear air</span>
+                                    <span className={styles.none}>No smoke detected</span>
                                 ),
                             },
                         ]}

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 import numpy as np
 
 from live_stream import LatestFrame, CaptureFlag, start_stream_server
-from scene_review import SceneReview, matched_mask, near
+from scene_review import SceneReview, matched_mask
 
 
 class ReviewTest(unittest.TestCase):
@@ -23,7 +23,7 @@ class ReviewTest(unittest.TestCase):
     def test_busy_retained_or_old_frames_skipped(self):
         self.assertEqual(self.review.request()[0], 409)
         self.review.offer(self.frame, self.payload)
-        with self.review.busy:
+        with self.review.manual:
             self.assertEqual(self.review.request()[0], 409)
         self.payload["boxes"][0]["held"] = True
         self.assertEqual(self.review.request()[0], 409)
@@ -37,7 +37,7 @@ class ReviewTest(unittest.TestCase):
         def fail(*args):
             raise ValueError("expected missing weights")
         self.review.segment = fail
-        self.review.objects = lambda *_: []
+        self.review.detect_objects = lambda *_: []
         self.review.offer(self.frame, self.payload)
         self.assertIsNone(self.review.request()[1]["framePercent"])
         self.review.offer(self.frame, {"fireDetected": False})
@@ -45,7 +45,7 @@ class ReviewTest(unittest.TestCase):
 
     def test_local_review_endpoint(self):
         self.review.segment = lambda frame, boxes: matched_mask(np.ones(frame.shape[:2]), boxes)
-        self.review.objects = lambda frame, boxes: ["car"] if near(44, 40, boxes) and not near(95, 0, boxes) else []
+        self.review.detect_objects = lambda _: [("car", .9, (44, 35, 50, 50)), ("person", .9, (90, 0, 95, 9))]
         latest = LatestFrame()
         latest.set(b"fresh")
         self.review.offer(self.frame, self.payload)

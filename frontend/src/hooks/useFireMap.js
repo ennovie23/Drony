@@ -24,10 +24,12 @@ export default function useFireMap(source, aircraft, video, detector, detection)
         fresh: detection.live && video.fresh && !video.paused && detection.frame?.source === source,
         frame: detection.frame, poses: aircraft.connected && aircraft.flight?.flying ? aircraft.poses ?? [] : [], now, camera,
     }), [source, aircraft, video, detector.state, detector.busy, detection, now, camera]);
-    const { at, points } = observation;
+    const { at, points, blocked = '' } = observation;
     const valid = at != null && aircraft.connected && aircraft.flight?.flying &&
         (!observation.result.fire || points.length > 0);
-    if (frame && (!valid || frame.camera !== camera)) {
+    // A withdrawn track must not keep a 30-second building or block overlay alive
+    // when another track in the same frame still qualifies.
+    if (frame && (!valid || frame.camera !== camera || (blocked && frame.blocked !== blocked))) {
         setFrame(null);
         setForecast(false);
         setSelection(null);
@@ -41,13 +43,13 @@ export default function useFireMap(source, aircraft, video, detector, detection)
         let active = true;
         readFrame().then(([matches, land]) => {
             if (active) setFrame(prev => ({
-                ...trackFrame(prev, at, matches ?? []), camera,
+                ...trackFrame(prev, at, matches ?? []), camera, blocked,
                 error: matches ? null : 'Building tiles unavailable',
                 blocks: trackBlocks(prev?.blocks, at, land),
             }));
         });
         return () => { active = false; };
-    }, [valid, at, camera]);
+    }, [valid, at, camera, blocked]);
 
     const hits = useMemo(() => recentHits(frame, now), [frame, now]);
     const blocks = useMemo(() => recentBlocks(frame?.blocks, now), [frame, now]);
