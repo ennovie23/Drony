@@ -1,6 +1,10 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { AppDataContext } from './AppDataContext';
+import { useAircraft } from '../hooks/useAircraft';
 import * as mock from '../data/mock';
+import useFireMap from '../hooks/useFireMap';
+import useLatestDetection from '../hooks/useLatestDetection';
+import useDetectorControl from '../hooks/useDetectorControl';
 import useVideoUrl from '../hooks/useVideoUrl';
 import { API_BASE_URL } from '../config';
 import { toUiSnapshot } from '../utils/snapshots';
@@ -19,7 +23,19 @@ export default function AppDataProvider({ children }) {
     const [analyzing, setAnalyzing] = useState(false);
 
     // Snapshots are real frames saved by detect.py, from the webcam or the test video
-    const { source: videoSource } = useVideoUrl();
+    const { source: videoSource, streamUrl } = useVideoUrl();
+    const { aircraft, video: aircraftVideo } = useAircraft(videoSource, streamUrl);
+    const detector = useDetectorControl();
+    const detection = useLatestDetection();
+    const fireMap = useFireMap(videoSource, aircraft, aircraftVideo, detector, detection);
+    const [flightPath, setFlightPath] = useState([]);
+    const lat = aircraft.flight?.latitude;
+    const lng = aircraft.flight?.longitude;
+    useEffect(() => {
+        if (lat == null || lng == null) return;
+        const id = setTimeout(() => setFlightPath(path => [...path.slice(-599), { lat, lng }]), 0);
+        return () => clearTimeout(id);
+    }, [lat, lng]);
     const [liveSnapshots, setLiveSnapshots] = useState([]);
     const latestLiveIdRef = useRef(null);
 
@@ -60,7 +76,7 @@ export default function AppDataProvider({ children }) {
             while (Date.now() < deadline) {
                 await sleep(500);
                 const rows = await fetchLiveSnapshots();
-                if (rows && rows[0]?.id !== beforeId) break;
+                if (rows?.length && rows[0].id !== beforeId) return true;
             }
         } catch (err) {
             console.error('[captureSnapshot] Backend unreachable:', err.message);
@@ -136,7 +152,8 @@ export default function AppDataProvider({ children }) {
 
     const value = useMemo(
         () => ({
-            drone: mock.drone,
+            demoDrone: mock.drone,
+            aircraft, aircraftVideo, streamUrl, flightPath, fireMap, detector, detection,
             site: mock.site,
             map: mock.map,
             fireSnapshots: liveSnapshots,
@@ -150,7 +167,7 @@ export default function AppDataProvider({ children }) {
             deployModule,
             recallModule,
         }),
-        [modules, liveSnapshots, videoSource, analyzing, captureLiveSnapshot, clearSnapshots, destroySnapshot, deployModule, recallModule],
+        [modules, flightPath, fireMap, detector, detection, liveSnapshots, streamUrl, aircraft, aircraftVideo, videoSource, analyzing, captureLiveSnapshot, clearSnapshots, deleteSnapshot, destroySnapshot, deployModule, recallModule],
     );
 
     return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;

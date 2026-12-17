@@ -10,7 +10,7 @@ const H = 160;
 export default function LineChart({ series, thresholds = [], min = 0, max, invert = false, unit = '', xLabels = [], height = H, width = W, fontSize = 9 }) {
     // A wider viewBox renders closer to 1:1, so it passes a bigger font and margin
     const scale = fontSize / 9;
-    const PAD = { top: 10 * scale, right: 8, bottom: 20 * scale, left: 34 * scale };
+    const PAD = { top: 10 * scale, right: 8, bottom: 20 * scale, left: (unit === ' ft' ? 46 : 34) * scale };
     const all = series.flatMap((s) => s.values);
     const top = max ?? Math.max(1, ...all, ...thresholds.map((t) => t.value)) * 1.1;
     const longest = Math.max(2, ...series.map((s) => s.values.length));

@@ -72,9 +72,12 @@ const round1 = (n) => (n == null ? null : Math.round(n * 10) / 10);
 
 function conditionsAt(block, i) {
   const pick = (key) => (i == null ? block[key] : block[key]?.[i]);
+  // Precipitation is an interval sum. Current data commonly spans 900 seconds.
+  const amount = pick('precipitation');
+  const interval = i == null && block.interval > 0 ? block.interval : 3600;
   return {
     temp: round1(pick('temperature_2m')),
-    rain: round1(pick('precipitation')),
+    rain: amount == null ? null : round1(amount * 3600 / interval),
     weatherCode: pick('weather_code') ?? null,
     wind: round1(pick('wind_speed_10m')),
     windAloft: round1(pick('wind_speed_80m')),
@@ -110,7 +113,7 @@ export function toFlightWeather(body) {
 }
 
 export async function fetchFlightWeather({ lat, lon, fetchImpl = fetch }) {
-  const res = await fetchImpl(forecastUrl({ lat, lon }));
+  const res = await fetchImpl(forecastUrl({ lat, lon }), { signal: AbortSignal.timeout(8500) });
   if (!res.ok) throw new Error(`Open-Meteo responded ${res.status}`);
   return toFlightWeather(await res.json());
 }

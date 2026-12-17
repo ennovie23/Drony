@@ -1,7 +1,8 @@
+import { formatFeet } from '../../utils/feet';
 import styles from './FloodGauge.module.css';
 import { FLOOD_LEVELS, floodLevel } from '../ui/tones';
 
-const W = 120;
+const W = 136;
 const H = 240;
 const PAD = { top: 10, bottom: 10 };
 const TUBE = { x: 8, w: 44 };
@@ -15,7 +16,7 @@ export default function FloodGauge({ height }) {
     const waterY = height == null ? null : y(Math.max(0, height));
 
     return (
-        <svg className={styles.gauge} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={height == null ? 'No reading' : `Water at ${Math.round(height)} cm, ${level.label}`}>
+        <svg className={styles.gauge} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={height == null ? 'No reading' : `Water at ${formatFeet(height)}, ${level.label}`}>
             <rect x={TUBE.x} y={PAD.top} width={TUBE.w} height={H - PAD.top - PAD.bottom} className={styles.tube} />
             {waterY != null && (
                 <rect x={TUBE.x} y={waterY} width={TUBE.w} height={y(0) - waterY} className={styles.water} />
@@ -27,7 +28,7 @@ export default function FloodGauge({ height }) {
                         {l.label}
                     </text>
                     <text x={TUBE.x + TUBE.w + 12} y={y(l.value) + 13} className={styles.value} dominantBaseline="middle">
-                        {l.value} cm
+                        {formatFeet(l.value)}
                     </text>
                 </g>
             ))}

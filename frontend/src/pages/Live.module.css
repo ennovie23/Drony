@@ -1,129 +1,145 @@
-.page {
-    display: flex;
-    flex-direction: column;
-    min-height: 100%;
-}
-
 .layout {
-    flex: 1;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-columns: minmax(0, 1fr) clamp(290px, 24vw, 370px);
     gap: 16px;
-    padding: 16px 22px 22px;
-    min-height: 0;
+    padding: 18px;
+    height: 100%;
+    grid-template-rows: auto minmax(0,1fr);
+    min-height: 674px;
 }
-
-.feedColumn {
-    display: grid;
-    grid-template-rows: minmax(320px, 1fr) auto;
-    gap: 12px;
-    min-width: 0;
-}
-
-.feedBlock {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    min-height: 0;
-}
-
-.toolbar {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.feed {
-    flex: 1;
-    min-height: 0;
-}
-
-/* One instrument strip under the feed, not a row of cards */
-.instruments {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    margin: 0;
+.primary, .rail { display: grid; min-width: 0; gap: 16px; }
+.primary { grid-template-rows: minmax(320px, 1fr) auto; }
+.rail { grid-template-rows: auto minmax(200px, 1fr); min-height: 0; }
+.hazards { display: grid; gap: 12px; max-height: max(355px, calc(100dvh - 365px)); overflow: auto; }
+.hazards:empty { display: none; }
+.hazards:empty + .map { grid-row: 1 / -1; }
+.hazards .panel { overflow: visible; }
+.block { display: grid; gap: 4px; font-size: 13px; margin-bottom: 10px; }
+.block span { font-size: 12px; color: var(--accent); }
+.missionBar, .missionBar > div:first-child { display: flex; align-items: center; gap: 12px; }
+.missionBar { grid-column: 1 / -1; flex-wrap: wrap; font-size: 14px; }
+.missionBar span, .floodLink > span { font-size: 12px; color: var(--text-muted); }
+.missionBar .alert, .missionBar .prompt { border: 0; padding: 6px 10px; cursor: pointer; border-radius: 6px; color: var(--accent); background: var(--ok-soft); font-size: 13px; }
+.missionBar .alert { color: var(--red-text); background: var(--red-soft); }
+.floodLink { display: block; margin-bottom: 10px; }
+.layout .head .more { margin: 0; }
+.layout a { text-decoration: none; color: inherit; }
+.panel, .telemetry, .map, .viewer {
+    border-radius: 12px;
+    overflow: hidden;
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: var(--radius);
+    box-shadow: 0 2px 4px #17293904;
+}
+.panel, .telemetry { padding: 18px 20px; }
+.viewer {
+    display: grid;
+    grid-template-rows: auto minmax(0,1fr) auto;
+    background: #17212e;
+    border-color: #17212e;
+    color: white;
+}
+.expanded { position: fixed; inset: 0; z-index: 50; border-radius: 0; }
+.videoBar, .controls, .controls button, .head, .head span, .layout h1, .layout h2, .layout dt, .toggle, .depth, .more {
+    display: flex; align-items: center; gap: 8px;
+}
+.layout h1, .layout h2 { font-size: 15px; font-weight: 620; margin: 0; }
+.videoBar { padding: 0 18px; height: 50px; gap: 16px; }
+.videoBar > span { font-size: 12px; color: #c3ced8; }
+.videoBar > span:first-of-type { margin-right: auto; }
+.videoBar > span:first-of-type::before {
+    content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 6px 1px 0; background: #95a2ae; border-radius: 50%;
+}
+.videoBar > span.online:first-of-type::before { background: #5fe2bb; }
+.controls { padding: 10px 14px; min-height: 56px; font-size: 13px; }
+.controls button {
+    color: #e4ebf5; border: 1px solid #374452; background: #212d3b; font-weight: 500;
+    border-radius: 6px; padding: 8px 11px; cursor: pointer;
+}
+.controls button[aria-pressed="true"] { color: #78ead6; background: #183b3d; border-color: #276261; }
+.controls button:last-child { margin-left: auto; }
+.controls button:disabled { opacity: .5; cursor: not-allowed; }
+.controls button:hover:not(:disabled) { border-color: #9baebd; }
+.head { justify-content: space-between; }
+.head span, .panel > span, .telemetry dt { font-size: 12px; color: var(--text-muted); }
+.layout a:hover .head, .layout a.head:hover, .layout .more:hover { color: var(--accent); }
+.telemetry dl { display: grid; grid-template-columns: repeat(6, 1fr); margin: 18px 0 0; }
+.telemetry dl > div { padding: 0 15%; border-right: 1px solid var(--line); }
+.telemetry dl > div:first-child { padding-left: 0; }
+.telemetry dl > div:last-child { border: 0; padding-right: 0; }
+.telemetry dd, .depth strong { margin: 5px 0 0; font-size: 22px; font-weight: 600; letter-spacing: -.04em; }
+.telemetry small { font-size: 13px; font-weight: 450; color: var(--text-muted); }
+.toggle { cursor: pointer; color: inherit; font-size: 13px; font-weight: 520; background: none; padding: 0; border: none; }
+.toggle:disabled { opacity: .6; cursor: not-allowed; }
+.toggle span { display: block; padding: 3px; width: 38px; height: 22px; background: #85919c; border-radius: 16px; }
+.toggle span::before { content: ''; display: block; width: 16px; height: 16px; border-radius: 50%; background: white; }
+.toggle[aria-checked="true"] span { background: #088675; }
+.toggle[aria-checked="true"] span::before { margin-left: auto; }
+.panel .idle, .panel .good, .panel .danger {
+    margin: 18px 0 14px; font-size: 13px; padding: 10px 12px; border-radius: 6px; font-weight: 520;
+}
+.idle { background: var(--surface-sunken); color: var(--text-muted); }
+.panel .danger { background: var(--red-soft); }
+.panel .good { background: var(--ok-soft); }
+.layout .danger { color: var(--red-text); }
+.layout .good { color: var(--ok); }
+.confidence { display: grid; grid-template-columns: 50px 1fr 40px; align-items: center; gap: 8px; text-transform: capitalize; margin: 10px 0; font-size: 13px; }
+.confidence span { height: 5px; border-radius: 3px; background: var(--surface-sunken); overflow: hidden; }
+.confidence i { display: block; height: 100%; background: var(--orange); }
+.confidence b { text-align: right; font-weight: 550; }
+.layout .more { color: var(--accent); margin-top: 16px; font-size: 13px; font-weight: 550; }
+.depth { margin: 8px 0 3px; gap: 14px; }
+.depth strong { font-size: 26px; }
+.map { display: grid; grid-template-rows: auto 1fr; }
+.map .head { padding: 14px 18px; }
+@media(min-width:821px) {
+    .hazards .panel { padding: 14px 16px; }
+    .hazards .panel :is(.idle, .danger, .good) { margin: 10px 0; padding: 8px 10px; }
+    .hazards .confidence { margin: 7px 0; }
+    .panel .more { margin-top: 8px; }
+}
+@media(max-width:1150px) {
+    .layout { padding: 12px; gap: 12px; }
+    .primary, .rail { gap: 12px; }
+    .telemetry dl > div { padding: 0 8%; }
+    .telemetry { padding: 14px; }
+}
+@media(max-width:1000px) {
+    .telemetry dl { grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .telemetry dl > div { padding: 0; border: none; }
+    .telemetry dd { font-size: 18px; }
+}
+@media(max-width:820px) {
+    .layout { display: flex; flex-direction: column; height: auto; min-height: 100%; }
+    .primary { grid-template-rows: clamp(350px, 55vw, 540px) auto; }
+    .rail { grid-template-rows: auto auto 300px; }
+    .controls, .videoBar { flex-wrap: wrap; gap: 6px; padding: 7px; height: auto; }
+    .controls button { font-size: 12px; padding: 7px; }
+    .videoBar { padding: 12px; }
 }
 
-.instruments > div {
-    padding: 10px 14px 11px;
-    border-left: 1px solid var(--line);
-    min-width: 0;
+.quickSwitch { display: flex; gap: 10px; align-items: center; font-size: 13px; }
+@media(max-width:820px) {
+    .quickSwitch { display: flex; align-items: center; gap: 9px; font-size: 12px; }
+    .missionBar { gap: 7px 14px; justify-content: space-between; }
+    .missionBar button { padding: 6px 9px; font-size: 12px; }
+    .hazards { max-height: none; }
+    .videoBar h1 { font-size: 13px; }
+    .primary, .rail { display: contents; }
+    .viewer { height: clamp(320px, 51vw, 530px); }
+    .viewer.expanded { height: 100dvh; }
+    .map { height: 260px; }
+    .telemetry { order: 1; }
+    .rail > a { order: 2; }
+    .map { order: 3; }
+    .confidence { display: inline-flex; width: 48%; margin: 0; }
+    .confidence span { flex: 1; }
+    .confidence + .confidence { margin-left: 4%; }
+    .panel { padding: 12px 16px; }
+    .panel .idle, .panel .good, .panel .danger { margin: 8px 0; padding: 7px; }
+    .layout .more { margin-top: 8px; }
 }
-
-.instruments > div:first-child {
-    border-left: 0;
-}
-
-.instruments dt {
-    font-size: 13px;
-    color: var(--text-muted);
-}
-
-.instruments dd {
-    margin: 2px 0 0;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    column-gap: 3px;
-    font-size: 14px;
-    font-weight: 500;
-    color: var(--text-muted);
-}
-
-.instruments small {
-    flex-basis: 100%;
-    font-size: 12.5px;
-    color: var(--text-faint);
-}
-
-.num {
-    font-family: var(--font-cond);
-    font-variant-numeric: tabular-nums;
-    font-size: 28px;
-    font-weight: 600;
-    line-height: 1.1;
-    color: var(--text-strong);
-}
-
-/* Low battery: the cell takes the orange warning, with the number in its text colour */
-.instruments > .low {
-    background: var(--orange-soft);
-    box-shadow: inset 0 3px 0 var(--orange);
-}
-
-.low .num {
-    color: var(--orange-text);
-}
-
-/* height: 0 + min-height: 100% → the panel takes the feed column's height instead of
-   growing the row, so the video frame never stretches to fit it */
-.side {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    min-width: 0;
-    height: 0;
-    min-height: 100%;
-}
-
-/* Fills what's left of the panel and scrolls inside itself */
-.weather {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-}
-
-/* Inline (not flex) so the header's ellipsis still applies when it runs out of room */
-.location .liveDot {
-    display: inline-block;
-    width: 7px;
-    height: 7px;
-    margin-right: 6px;
-    vertical-align: 1px;
-    border-radius: 50%;
-    background: var(--ok);
+@media(max-width:390px) {
+    .videoBar > span:first-of-type { display: none; }
+    .videoBar h1 { margin-right: auto; }
 }

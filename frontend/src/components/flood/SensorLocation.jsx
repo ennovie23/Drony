@@ -1,15 +1,16 @@
+import { Link } from 'react-router-dom';
 import { useState } from 'react';
 import { Copy, Check, MapPin, Satellite } from 'lucide-react';
 import styles from './SensorLocation.module.css';
-import { Card, Chip, Segmented, Button } from '../ui';
-import LiveMap from './LiveMap';
+import { Card, Chip, Button } from '../ui';
+import FieldMap from '../shared/FieldMap';
+import { useFloodSensorContext } from '../../context/FloodSensorContext';
 import usePlaceName from '../../hooks/usePlaceName';
-import { sensorPositions, secondsAgo } from '../../utils/floodSensor';
+import { sensorPositions, secondsAgo, staleAfter } from '../../utils/floodSensor';
 
 // A GPS needs at least four satellites for a position
 const MIN_SATELLITES = 4;
-// Recent fixes drawn behind the pin, so drift is visible
-const TRAIL_POINTS = 40;
+
 
 // A value that briefly lights up each time it changes, so a new GPS update is noticed.
 function Live({ value, className = '' }) {
@@ -24,21 +25,22 @@ function Live({ value, className = '' }) {
 // longitude as they arrive, and a map once it has a fix.
 export default function SensorLocation({ readings, connected, now }) {
     const positions = sensorPositions(readings);
-    const [chosen, setChosen] = useState(null);
+    const { analysis, onlineMap } = useFloodSensorContext();
     const [copied, setCopied] = useState(false);
-    const shown = positions.find((p) => p.node === chosen) ?? positions[0];
+    const shown = positions[0];
     const fix = shown?.fix;
     const plainSerial = readings.at(-1)?.source === 'serial';
     const satellites = shown?.satellites ?? 0;
-    const place = usePlaceName(fix ? { lat: fix.lat, lng: fix.lng } : null);
-    const trail = shown
-        ? readings.filter((r) => r.node === shown.node && r.gps?.fix).slice(-TRAIL_POINTS).map((r) => ({ lat: r.gps.lat, lng: r.gps.lng }))
-        : [];
+    const flow = analysis.flows.find(f => f.node === shown?.node);
+    const street = analysis.latest.get(shown?.node);
+    const place = usePlaceName(onlineMap && !street?.name && fix ? { lat: fix.lat, lng: fix.lng } : null);
+    const recent = connected && shown && now - shown.lastHeard < staleAfter(readings.at(-1));
 
     let status;
     if (!connected && !shown) status = { chip: null, text: 'Connect the ground station to see where the sensor is.' };
     else if (plainSerial && !shown) status = { chip: <Chip tone="off">No GPS</Chip>, text: 'This USB sensor has no GPS.' };
     else if (!shown) status = { chip: <Chip tone="off">Waiting</Chip>, text: 'Waiting for the sensor’s first packet…' };
+    else if (!recent) status = { chip: <Chip tone="off">Signal lost</Chip>, text: 'Waiting for a new GPS packet.' };
     else if (shown.chars === 0) status = { chip: <Chip tone="danger">No GPS data</Chip>, text: 'Nothing is coming from the GPS. Check its wiring and power.' };
     else if (shown.current) status = { chip: <Chip tone="ok">GPS fix</Chip> };
     else if (fix) status = { chip: <Chip tone="warn">Fix lost</Chip>, text: `Lost the fix (${satellites} satellites). Showing the last known position.` };
@@ -60,13 +62,7 @@ export default function SensorLocation({ readings, connected, now }) {
     };
 
     return (
-        <Card title="Sensor location" meta={status.chip} className={styles.card}>
-            {positions.length > 1 && (
-                <div className={styles.picker}>
-                    <Segmented options={positions.map((p) => ({ key: p.node, label: p.node }))} value={shown.node} onChange={setChosen} />
-                </div>
-            )}
-
+        <Card title="Sensor location" meta={<>{status.chip}<Link to="/map">Map streets and flow →</Link></>} className={styles.card}>
             {shown && shown.chars !== 0 && (
                 <dl className={styles.readout}>
                     <div className={styles.sats}>
@@ -94,25 +90,24 @@ export default function SensorLocation({ readings, connected, now }) {
                         <MapPin aria-hidden />
                         <div>
                             <div className={styles.placeName}>
-                                {place.name ?? (place.state === 'error' ? 'Place name unavailable' : place.state === 'ready' ? 'Unnamed spot' : 'Finding the place…')}
+                                {street?.name ?? place.name ?? street?.reason ?? (!onlineMap ? 'GPS position' : place.state === 'error' ? 'Place name unavailable' : place.state === 'ready' ? 'Unnamed spot' : 'Finding the place…')}
                             </div>
                             <div className={styles.placeSub}>
                                 Sensor <span className="mono">{shown.node}</span> · fixed {secondsAgo(now - fix.timestamp)}
-                                {!shown.current && ' · last known position'}
+                                {(!shown.current || !recent) && ' · last known position'}
                             </div>
                         </div>
                         <Button size="sm" onClick={copy}>
                             {copied ? <Check /> : <Copy />} {copied ? 'Copied' : 'Copy coordinates'}
                         </Button>
                     </div>
-                    <LiveMap
-                        lat={fix.lat}
-                        lng={fix.lng}
-                        trail={trail}
-                        label={`Sensor ${shown.node} at ${fix.lat.toFixed(5)}, ${fix.lng.toFixed(5)}${place.name ? `, ${place.name}` : ''}`}
-                    />
                 </>
             )}
+            <p className="muted">{flow ? 'Estimated flow from drift · ' + flow.direction + ' · ' + flow.speed.toFixed(2) + ' m/s' :
+                'Purple arrows show estimated drift. Blue sections indicate likely street flooding.'}</p>
+            <div style={{ height: 320 }}>
+                <FieldMap preferred={fix} />
+            </div>
         </Card>
     );
 }

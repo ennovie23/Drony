@@ -22,7 +22,7 @@ const envSaveInterval = () => {
   return Number.isFinite(s) && s >= 0 ? s * 1000 : DEFAULT_SAVE_INTERVAL_MS;
 };
 
-export function createDetectionsRouter({ db = prisma, saveIntervalMs = envSaveInterval(), now = Date.now } = {}) {
+export function createDetectionsRouter({ db = prisma, saveIntervalMs = envSaveInterval(), now = Date.now, getSource = () => null } = {}) {
   const router = express.Router();
   const throttle = createSaveThrottle({ intervalMs: saveIntervalMs, now });
 
@@ -31,6 +31,7 @@ export function createDetectionsRouter({ db = prisma, saveIntervalMs = envSaveIn
   // Whether fire/smoke rows may still be open; starts true so the first clear frame
   // closes anything left active by an earlier run
   let hazardOpen = true;
+  router.clearLive = () => { latestAssessmentCache = null; throttle.forget(); };
 
   // Fire/smoke has left the video: every still-active fire record is resolved
   async function resolveIfCleared(data) {
@@ -50,6 +51,7 @@ export function createDetectionsRouter({ db = prisma, saveIntervalMs = envSaveIn
   // view; only some are saved (see lib/saveThrottle.js): 201 when saved, 200 when not.
   router.post('/', async (req, res) => {
     const payload = req.body ?? {};
+    if (payload.source && getSource() && payload.source !== getSource()) return res.sendStatus(409);
     const data = {
       timestamp: payload.timestamp ? new Date(payload.timestamp) : new Date(),
       fireDetected: payload.fireDetected ?? false,

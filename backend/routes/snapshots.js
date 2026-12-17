@@ -6,7 +6,8 @@ import { saveSnapshotRow } from '../lib/snapshotSync.js';
 import { prisma } from '../lib/db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const SNAPSHOTS_DIR = path.resolve(__dirname, '..', 'ML', 'snapshots');
+const storageRoot = process.env.DJI_BRIDGE === '1' ? '.field-data' : 'ML';
+export const SNAPSHOTS_DIR = path.resolve(__dirname, '..', storageRoot, 'snapshots');
 
 // Snapshots posted by detect.py: JPEG + the frame's assessment. With a `db`, each
 // snapshot is also kept as a FrameAssessment row for the History page.

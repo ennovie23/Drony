@@ -27,6 +27,12 @@ test('no echo keeps a null height', () => {
     assert.equal(toFloodRecord({ ...NODE, distanceCm: null }, DEFAULT_SETTINGS).heightCm, null);
 });
 
+test('pool calibration saves the adjusted height alongside the raw reading', () => {
+    const record = toFloodRecord(NODE, { ...DEFAULT_SETTINGS, waterMultiplier: 4, probeDepthCm: 5 });
+    assert.equal(record.distanceCm, 34.3);
+    assert.equal(record.heightCm, 142.2);
+});
+
 test('node packets always save; plain USB readings are thinned', () => {
     assert.equal(shouldSave(NODE, 0), true);
     const serial = { source: 'serial', timestamp: 10_000 };

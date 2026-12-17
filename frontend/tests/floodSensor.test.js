@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { floodHeight, floodTrend, mapEmbedUrl, sensorHealth, sensorPositions, toAirCalibrated, trueDistance } from '../src/utils/floodSensor.js';
+import { floodSummary, floodHeight, floodTrend, mapEmbedUrl, multiplierFromDepth, sensorHealth, sensorPositions, toAirCalibrated, trueDistance } from '../src/utils/floodSensor.js';
 
 const FLOAT_WATER = { mount: 'float', medium: 'water', probeDepthCm: 5, referenceCm: 100 };
 const FIXED = { mount: 'fixed', medium: 'water', probeDepthCm: 0, referenceCm: 100 };
@@ -14,6 +14,20 @@ test('floating in water converts to the speed of sound in water and adds probe d
 test('fixed mount subtracts the reading from the height to dry ground, in air', () => {
     assert.equal(floodHeight(60, FIXED), 40);
     assert.equal(floodHeight(null, FIXED), null);
+});
+
+test('a measured pool depth calibrates only the underwater path', () => {
+    const raw = toAirCalibrated({ distanceCm: 148, medium: 'water' }).distanceCm;
+    const custom = { ...FLOAT_WATER, waterMultiplier: multiplierFromDepth(142.2, 5, raw) };
+    assert.equal(floodHeight(raw, custom), 142.2);
+    assert.equal(floodHeight(20, { ...custom, medium: 'air' }), 25);
+    assert.equal(floodHeight(20, { ...custom, mount: 'fixed' }), 80);
+    assert.equal(floodHeight(null, custom), null);
+    for (const invalid of [0, -1, 'bad', null]) {
+        assert.equal(floodHeight(raw, { ...custom, waterMultiplier: invalid }), floodHeight(raw, FLOAT_WATER));
+    }
+    assert.equal(multiplierFromDepth(0, 5, raw), null);
+    assert.equal(multiplierFromDepth(100, 5, null), null);
 });
 
 test('old firmware water readings are brought back to air-calibrated', () => {
@@ -98,4 +112,15 @@ test('floodSummary reports height and liveness', async () => {
     assert.equal(s.height, 50);
     assert.equal(s.trend.direction, 'RISING');
     assert.equal(floodSummary({ status: 'disconnected', readings: [], settings }, now).height, null);
+});
+
+test('a node trend excludes other nodes and an echo loss clears its current reading', () => {
+    const readings = [packet({ node: 'A', timestamp: 0 }), packet({ node: 'B', timestamp: 40000 })];
+    const sensor = { readings, settings: FLOAT_WATER, status: 'connected' };
+    assert.equal(floodSummary(sensor, 41000).trend, null);
+    readings.push(packet({ node: 'A', timestamp: 45000, distanceCm: null }));
+    const summary = floodSummary(sensor, 46000);
+    assert.equal(summary.height, null);
+    assert.equal(summary.trend, null);
+    assert.equal(summary.points.length, 1);
 });

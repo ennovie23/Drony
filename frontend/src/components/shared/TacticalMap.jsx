@@ -1,3 +1,4 @@
+import { formatFeet } from '../../utils/feet';
 import styles from './TacticalMap.module.css';
 import { formatStatus } from '../ui/format';
 import { useAppData } from '../../context/AppDataContext';
@@ -7,7 +8,7 @@ import { useAppData } from '../../context/AppDataContext';
 const DEFAULT_LAYERS = { path: true, fire: true, flood: true, dropPoints: false };
 
 export default function TacticalMap({ layers = DEFAULT_LAYERS, dropPoints = [], selectedId, onSelect, tall = false, compact = false }) {
-    const { map, site, drone, modules } = useAppData();
+    const { map, site, demoDrone: drone, modules } = useAppData();
     const placed = modules.filter((m) => m.position && (m.status === 'DEPLOYED' || m.status === 'DEPLOYING'));
     const select = (id) => onSelect?.(id);
 
@@ -80,7 +81,7 @@ export default function TacticalMap({ layers = DEFAULT_LAYERS, dropPoints = [], 
                         <div className={styles.moduleText}>
                             <div className={`${styles.moduleLabel} mono`}>
                                 {m.id}
-                                {m.status === 'DEPLOYED' && <span className={styles.moduleLevel}> · {m.distance} cm</span>}
+                                {m.status === 'DEPLOYED' && <span className={styles.moduleLevel}> · {formatFeet(m.distance)}</span>}
                             </div>
                             <div className={styles.moduleSub}>{formatStatus(m.status)}</div>
                         </div>

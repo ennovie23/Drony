@@ -1,5 +1,7 @@
 # Frontend - React + Vite
 
+For DJI Phantom 4 monitoring, see the [Android bridge and offline field station guide](android-bridge/README.md).
+
 This directory contains the frontend application built using **React** and **Vite** for a fast development experience and optimized production build.
 
 ## Prerequisites

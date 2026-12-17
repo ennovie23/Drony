@@ -58,3 +58,7 @@
 .swFlame { background: var(--bad); border-radius: 50%; width: 10px; height: 10px; margin: 0 2px; }
 .swSmoke { background: var(--text-muted); opacity: 0.7; border-radius: 50%; width: 10px; height: 10px; margin: 0 2px; }
 .swWater { background: var(--water-fill); opacity: 0.8; border-radius: 2px; }
+
+@media (max-width: 940px) {
+    .layout { grid-template-columns: minmax(0, 1fr); }
+}

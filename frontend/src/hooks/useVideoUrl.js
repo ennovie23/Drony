@@ -1,15 +1,11 @@
 import { useState, useEffect } from 'react';
 import { API_BASE_URL } from '../config';
 
-// Fetches the active video source from the backend config endpoint.
-// `source` is 'file' (play `videoUrl`) or 'webcam' (show the MJPEG `streamUrl`
-// served by detect.py). Falls back to the file source if the backend is unreachable.
-// CameraFeed (Live), MlFrame and AppDataProvider all use this hook so they follow
-// whatever VIDEO_SOURCE / ACTIVE_VIDEO is set to in the backend .env, and refetch
-// when switchVideoSource() changes it.
+// All sources share the detector's MJPEG preview. A successful switch refreshes
+// the provider, which supplies the same source to the HUD, overlays and telemetry.
 const SOURCE_CHANGED = 'drony:video-source-changed';
 
-// Switches the backend (and detect.py) to 'file' or 'webcam'. Resolves to true on success.
+// Change the supervised detector's input and refresh the dashboard on success.
 export async function switchVideoSource(source) {
     try {
         const res = await fetch(`${API_BASE_URL}/api/config/video`, {
@@ -41,26 +37,35 @@ export default function useVideoUrl(fallbackFilename = 'smoke.mp4') {
     }, []);
 
     useEffect(() => {
-        fetch(`${API_BASE_URL}/api/config/video`)
+        const controller = new AbortController();
+        let retry;
+        fetch(`${API_BASE_URL}/api/config/video`, { signal: controller.signal })
             .then((res) => {
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 return res.json();
             })
             .then((data) => {
+                if (controller.signal.aborted) return;
+                setError(false);
                 setVideoUrl(data.videoUrl);
                 setStreamUrl(data.streamUrl ?? null);
-                setSource(data.source === 'webcam' ? 'webcam' : 'file');
+                setSource(data.source);
                 setLoading(false);
             })
             .catch((err) => {
+                if (controller.signal.aborted) return;
                 console.error('[useVideoUrl] Backend unreachable, using fallback:', err.message);
                 // Fall back to the static path directly so the video still loads
                 setVideoUrl(`${API_BASE_URL}/videos/${fallbackFilename}`);
                 setStreamUrl(null);
-                setSource('file');
                 setError(true);
+                retry = setTimeout(() => setVersion(v => v + 1), 4000);
                 setLoading(false);
             });
+        return () => {
+            clearTimeout(retry);
+            controller.abort();
+        };
     }, [fallbackFilename, version]);
 
     return { videoUrl, streamUrl, source, loading, error };

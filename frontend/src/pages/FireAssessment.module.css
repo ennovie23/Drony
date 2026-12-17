@@ -109,3 +109,12 @@
     align-items: center;
     gap: 12px;
 }
+
+@media (max-width: 980px) {
+    .grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+    .body { padding: 12px; }
+    .column > section { overflow-x: auto; }
+    .stripMeta { flex-wrap: wrap; }
+}

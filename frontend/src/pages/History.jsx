@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import { feet, feetLevels, formatFeet } from '../utils/feet';
 import { Fragment, useState, useEffect, useCallback, useMemo } from 'react';
 import {
     Download, Trash2, RotateCcw, RefreshCw, Flame, Waves, ImageOff, FileSpreadsheet,
@@ -6,7 +8,6 @@ import {
 import styles from './History.module.css';
 import table from '../components/ui/Table.module.css';
 import TopBar from '../components/shared/TopBar';
-import LocationLine from '../components/shared/LocationLine';
 import LineChart from '../components/shared/LineChart';
 import ImagePreview from '../components/shared/ImagePreview';
 import { Card, Chip, Button, Modal } from '../components/ui';
@@ -19,6 +20,7 @@ import {
 } from '../utils/history';
 import { API_BASE_URL } from '../config';
 
+const snapshotUrl = (url) => url?.startsWith('/snapshots/') ? API_BASE_URL + url : url;
 const PAGE_SIZES = [10, 25, 50];
 const NO_FILTERS = { date: '', hazard: 'all', status: 'all' };
 // Snapshots shown in an expanded incident before "Show more"
@@ -37,7 +39,7 @@ function saveCSV(content, name) {
 
 async function downloadImage(url, name) {
     try {
-        const blob = await (await fetch(url)).blob();
+        const blob = await (await fetch(snapshotUrl(url))).blob();
         const href = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = href;
@@ -50,7 +52,7 @@ async function downloadImage(url, name) {
 }
 
 // Fire: highest detection confidence; flood: highest water level
-const peakReading = (r) => (r.hazardType === 'flood' ? `${r.heightCm} cm` : r.confidence != null ? `${r.confidence}%` : '—');
+const peakReading = (r) => (r.hazardType === 'flood' ? formatFeet(r.heightCm) : r.confidence != null ? `${r.confidence}%` : '—');
 const clock = (iso) => formatTime(iso).replace(' PHT', '');
 const timeRange = (r) => (r.durationMs < 60000 ? formatTime(r.startedAt) : `${clock(r.startedAt)} – ${formatTime(r.endedAt)}`);
 const sameDay = (a, b) => formatDate(a) === formatDate(b);
@@ -91,10 +93,15 @@ function IncidentDetail({ incident, onPreview, onDelete, onResolve, onExportFram
         ['Duration', formatDuration(incident.durationMs)],
         ...(flood
             ? [
-                ['Peak water', `${incident.heightCm} cm`],
+                ['Peak water', formatFeet(incident.heightCm)],
                 ['Sensor', `Node ${incident.nodeId} · ${incident.source}`],
                 ['Readings', incident.frameCount],
-                ['Location', incident.location ? `${incident.location.latitude.toFixed(4)}, ${incident.location.longitude.toFixed(4)}` : '—'],
+                ['Location', incident.location ? (
+                    <Link to="/map" state={{ incident: {
+                        lat: incident.location.latitude, lng: incident.location.longitude,
+                        label: incident.nodeId + ' · ' + formatDate(incident.startedAt) + ' · Peak ' + formatFeet(incident.heightCm),
+                    } }}>View on map · {incident.location.latitude.toFixed(4)}, {incident.location.longitude.toFixed(4)}</Link>
+                ) : '—'],
             ]
             : [
                 ['Peak fire conf.', incident.fireConfidence != null ? `${incident.fireConfidence}%` : '—'],
@@ -127,13 +134,13 @@ function IncidentDetail({ incident, onPreview, onDelete, onResolve, onExportFram
                     {timeline.length > 1 ? (
                         <LineChart
                             height={140}
-                            unit={flood ? '' : '%'}
+                            unit={flood ? ' ft' : '%'}
                             min={0}
                             max={flood ? undefined : 100}
                             xLabels={xLabels}
-                            thresholds={flood ? FLOOD_LEVELS : []}
+                            thresholds={flood ? feetLevels(FLOOD_LEVELS) : []}
                             series={flood
-                                ? [{ id: 'height', values: timeline.map((p) => p.heightCm), color: 'var(--water)', fill: true }]
+                                ? [{ id: 'height', values: timeline.map((p) => feet(p.heightCm)), color: 'var(--water)', fill: true }]
                                 : [
                                     { id: 'smoke', values: timeline.map((p) => p.smoke), color: 'var(--text-muted)' },
                                     { id: 'fire', values: timeline.map((p) => p.fire), color: 'var(--bad)', fill: true },
@@ -168,7 +175,7 @@ function IncidentDetail({ incident, onPreview, onDelete, onResolve, onExportFram
                                     <figure key={s.id} className={styles.shot}>
                                         {s.imageUrl ? (
                                             <button className={styles.shotImg} onClick={() => onPreview(s)} title="View full image">
-                                                <img src={cloudinaryThumb(s.imageUrl, { width: 240, height: 135 })} alt="Snapshot" loading="lazy" />
+                                                <img src={cloudinaryThumb(snapshotUrl(s.imageUrl), { width: 240, height: 135 })} alt="Snapshot" loading="lazy" />
                                             </button>
                                         ) : (
                                             <span className={`${styles.shotImg} ${styles.thumbEmpty}`} title="No image"><ImageOff size={16} /></span>
@@ -301,7 +308,7 @@ export default function History() {
     };
 
     const openPreview = (imageUrl, iso, confidence) => setPreview({
-        src: imageUrl,
+        src: snapshotUrl(imageUrl),
         caption: `${formatDate(iso)} · ${formatTime(iso)}${confidence != null ? ` · ${confidence}%` : ''}`,
     });
 
@@ -313,7 +320,7 @@ export default function History() {
                 title="View the clearest snapshot"
             >
                 <img
-                    src={cloudinaryThumb(r.imageUrl)}
+                    src={cloudinaryThumb(snapshotUrl(r.imageUrl))}
                     alt={`${hazardLabel(r.hazardType)} snapshot`}
                     loading="lazy"
                     onError={(e) => { e.currentTarget.hidden = true; }}
@@ -346,8 +353,8 @@ export default function History() {
             <ImagePreview src={preview?.src} caption={preview?.caption} alt="Drone snapshot" onClose={() => setPreview(null)} />
 
             <TopBar
-                title="History"
-                subtitle={<LocationLine />}
+                title="Incident history"
+                subtitle={`${activeIncidents.length} active · ${incidents.length} total`}
                 actions={
                     <>
                         <Button
@@ -356,7 +363,7 @@ export default function History() {
                             title="Every frame and sensor reading behind all incidents matching the filters. For one incident, use its row's export button."
                         >
                             <FileSpreadsheet size={14} />
-                            {exportingFrames === 'all' ? 'Preparing…' : `Raw frames, all ${filtered.length}`}
+                            {exportingFrames === 'all' ? 'Preparing…' : `Export data (${filtered.length})`}
                         </Button>
                         <Button variant="primary" onClick={() => saveCSV(toCSV(filtered), 'drony_hazard_report')} disabled={filtered.length === 0}>
                             <Download size={14} />
@@ -367,38 +374,44 @@ export default function History() {
             />
 
             <div className={styles.body}>
-                {!loading && !error && (
+                <div className={styles.filterRow}>
+                    <label>Hazard
+                        <select className={styles.select} value={filters.hazard} onChange={e => setFilter('hazard', e.target.value)}>
+                            <option value="all">All hazards</option>
+                            <option value="fire">Fire</option>
+                            <option value="flood">Flood</option>
+                        </select>
+                    </label>
+                    <label>Status
+                        <select className={styles.select} value={filters.status} onChange={e => setFilter('status', e.target.value)}>
+                            <option value="all">All incidents</option>
+                            <option value="active">Active</option>
+                            <option value="resolved">Resolved</option>
+                        </select>
+                    </label>
+                    <label>Date (PHT)
+                        <input type="date" className={styles.select} value={filters.date} onChange={e => setFilter('date', e.target.value)} />
+                    </label>
+                    <button className={styles.resetBtn} onClick={() => { setFilters(NO_FILTERS); setPage(1); }} disabled={!filtersOn}>
+                        <RotateCcw size={13} /> Reset
+                    </button>
+                </div>
+
+                {activeIncidents.length > 0 && !filtersOn && (
                     <section className={styles.activeStrip} aria-label="Active incidents">
-                        {activeIncidents.length === 0 ? (
-                            <p className={styles.noneActive}>No active incidents</p>
-                        ) : (
-                            activeIncidents.map((r) => {
-                                const tone = toneFor(SEVERITY_TONE, r.severity);
-                                return (
-                                    <button
-                                        key={r.id}
-                                        type="button"
-                                        className={`${styles.activeTile} ${styles[`tile_${tone}`] ?? ''}`}
-                                        onClick={() => { setFilters(NO_FILTERS); setExpandedId(r.id); setPage(Math.floor(incidents.indexOf(r) / pageSize) + 1); }}
-                                    >
-                                        <span className={styles.activeHead}>
-                                            {r.hazardType === 'flood' ? <Waves size={16} /> : <Flame size={16} />}
-                                            {hazardLabel(r.hazardType)} · {r.severity ? formatStatus(r.severity) : 'Active'}
-                                        </span>
-                                        <span className={styles.activeValue}>{peakReading(r)}</span>
-                                        <span className={styles.activeMeta}>
-                                            Since {clock(r.startedAt)} · {formatDuration(r.durationMs)}
-                                        </span>
-                                    </button>
-                                );
-                            })
-                        )}
+                        {activeIncidents.map(r => <button key={r.id} className={styles.activeTile}
+                            onClick={() => { setExpandedId(r.id); setPage(Math.floor(incidents.indexOf(r) / pageSize) + 1); }}>
+                            {r.hazardType === 'flood' ? <Waves size={16} /> : <Flame size={16} />}
+                            <strong>Active {hazardLabel(r.hazardType).toLowerCase()} · {peakReading(r)}</strong>
+                            {formatDate(r.startedAt)} · {clock(r.startedAt)}
+                            <ChevronDown size={15} />
+                        </button>)}
                     </section>
                 )}
 
                 <Card
                     className={styles.tableCard}
-                    title="Incidents"
+                    title={`Incidents (${filtered.length})`}
                     meta={
                         <button className={styles.iconBtn} onClick={refresh} title="Refresh" disabled={loading}>
                             <RefreshCw size={13} className={loading ? styles.spin : ''} />
@@ -420,36 +433,6 @@ export default function History() {
                                     <th>Status</th>
                                     <th aria-label="Actions" />
                                 </tr>
-                                <tr className={styles.filterRow}>
-                                    <th />
-                                    <th />
-                                    <th>
-                                        <select className={styles.select} aria-label="Hazard type" value={filters.hazard} onChange={(e) => setFilter('hazard', e.target.value)}>
-                                            <option value="all">All</option>
-                                            <option value="fire">Fire</option>
-                                            <option value="flood">Flood</option>
-                                        </select>
-                                    </th>
-                                    <th>
-                                        <input type="date" className={styles.select} aria-label="Date" value={filters.date} onChange={(e) => setFilter('date', e.target.value)} />
-                                    </th>
-                                    <th />
-                                    <th />
-                                    <th />
-                                    <th />
-                                    <th>
-                                        <select className={styles.select} aria-label="Status" value={filters.status} onChange={(e) => setFilter('status', e.target.value)}>
-                                            <option value="all">All</option>
-                                            <option value="active">Active</option>
-                                            <option value="resolved">Not active</option>
-                                        </select>
-                                    </th>
-                                    <th>
-                                        <button className={styles.resetBtn} onClick={() => { setFilters(NO_FILTERS); setPage(1); }} disabled={!filtersOn}>
-                                            <RotateCcw size={12} /> Reset
-                                        </button>
-                                    </th>
-                                </tr>
                             </thead>
                             <tbody>
                                 {view.rows.map((r) => {
@@ -461,7 +444,9 @@ export default function History() {
                                                 onClick={() => setExpandedId(open ? null : r.id)}
                                                 aria-expanded={open}
                                             >
-                                                <td><ChevronDown size={14} className={`${styles.chevron} ${open ? styles.chevronOpen : ''}`} /></td>
+                                                <td><button className={styles.iconBtn} aria-label={open ? 'Collapse incident' : 'Expand incident'} aria-expanded={open}>
+                                                    <ChevronDown size={14} className={open ? styles.chevronOpen : styles.chevron} />
+                                                </button></td>
                                                 <td>{thumb(r)}</td>
                                                 <td><HazardChip type={r.hazardType} /></td>
                                                 <td>

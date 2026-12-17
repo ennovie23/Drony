@@ -69,3 +69,12 @@ test('raw frames CSV has a line per frame tagged with its incident', () => {
     assert.ok(lines[1].endsWith(`"auto","${IMG}"`));
     assert.ok(lines[3].startsWith('"flood-w1","Flood","w2"'));
 });
+
+test('incident and raw flood exports convert stored centimetres to feet once', () => {
+    const [summaryHeader, peak] = toCSV([FLOOD]).split('\n');
+    const [rawHeader, first] = toFramesCSV([FLOOD]).split('\n');
+    assert.match(summaryHeader, /Peak Water Height \(ft\)/);
+    assert.match(peak, /"3\.937"/);
+    assert.match(rawHeader, /Water Height \(ft\)/);
+    assert.match(first, /"1\.969"/);
+});

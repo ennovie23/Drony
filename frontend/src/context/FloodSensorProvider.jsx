@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import useFloodMap from '../hooks/useFloodMap';
 import { FloodSensorContext } from './FloodSensorContext';
 import useFloodSensor from '../hooks/useFloodSensor';
 
@@ -5,5 +7,7 @@ import useFloodSensor from '../hooks/useFloodSensor';
 // connected (and keeps saving readings) while the operator is on other pages.
 export default function FloodSensorProvider({ children }) {
     const sensor = useFloodSensor();
-    return <FloodSensorContext.Provider value={sensor}>{children}</FloodSensorContext.Provider>;
+    const analysis = useFloodMap(sensor);
+    const [onlineMap, setOnlineMap] = useState(false);
+    return <FloodSensorContext.Provider value={{ ...sensor, analysis, onlineMap, setOnlineMap }}>{children}</FloodSensorContext.Provider>;
 }

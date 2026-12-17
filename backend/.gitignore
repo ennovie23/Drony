@@ -1,4 +1,8 @@
 node_modules
+.dji/
+.dji-tools/
+.field-data/
+.dji-tmp-*/
 # Keep environment variables out of version control
 .env
 

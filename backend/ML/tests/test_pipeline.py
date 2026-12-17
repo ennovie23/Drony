@@ -57,6 +57,7 @@ class FramePipelineTest(unittest.TestCase):
         self.assertTrue(last["fireDetected"])
         self.assertEqual(last["fireConfidence"], 90.0)
         self.assertEqual(last["boxes"][0]["id"], "fire_0")
+        self.assertTrue(last["boxes"][0]["held"])
 
     def test_severity_is_voted(self):
         classify = FakeClassify(["Minor", "Minor", "Severe", "Minor"])

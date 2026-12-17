@@ -24,7 +24,10 @@ test('PUT switches the source and notifies once', async () => {
     assert.equal((await res.json()).source, 'webcam');
     assert.equal((await (await fetch(base)).json()).source, 'webcam');
     await putJson(base, { source: 'webcam' });
-    assert.deepEqual(changes, ['webcam']);
+    const dji = await putJson(base, { source: 'dji' });
+    assert.equal((await dji.json()).source, 'dji');
+    assert.equal((await putJson(base, { source: 'file' })).status, 200);
+    assert.deepEqual(changes, ['webcam', 'dji', 'file']);
   } finally { await close(); }
 });
 

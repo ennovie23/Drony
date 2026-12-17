@@ -1,6 +1,7 @@
+import FrameStage from '../shared/FrameStage';
 import { useEffect, useState } from 'react';
 import styles from './MlFrame.module.css';
-import useVideoUrl from '../../hooks/useVideoUrl';
+import { useAppData } from '../../context/AppDataContext';
 import { API_BASE_URL } from '../../config';
 import { toDetection } from '../../utils/snapshots';
 
@@ -20,8 +21,9 @@ const STREAM_RETRY_MS = 3000;
 // `detectorState` comes from useDetectorControl: while 'paused' the stream stays up
 // (the held video frame, or the live webcam) without live boxes.
 export default function MlFrame({ snapshot, highlightId = null, small = false, tag, playing = false, detectorState }) {
-    const { streamUrl, source } = useVideoUrl();
-    const streaming = playing || detectorState === 'paused';
+    const { streamUrl: modelUrl, videoSource: source, aircraftVideo, aircraft } = useAppData();
+    const streamUrl = aircraft.previewFresh ? API_BASE_URL + '/internal/bridge-preview.mjpg' : modelUrl;
+    const streaming = source === 'dji' ? aircraftVideo.fresh || aircraft.previewFresh : playing || detectorState === 'paused';
 
     const isSnapshotImage = Boolean(snapshot?.imageUrl);
 
@@ -29,8 +31,6 @@ export default function MlFrame({ snapshot, highlightId = null, small = false, t
     const [liveBoxes, setLiveBoxes] = useState([]);
     const [streamError, setStreamError] = useState(false);
     const [streamAttempt, setStreamAttempt] = useState(0);
-    // Images are letterboxed at their own aspect ratio so % boxes line up (webcams are 4:3)
-    const [aspect, setAspect] = useState('4 / 3');
 
     // Poll the live detections endpoint every 500 ms while simulation is running
     useEffect(() => {
@@ -71,11 +71,6 @@ export default function MlFrame({ snapshot, highlightId = null, small = false, t
         else setStreamError(false);
     }
 
-    const onImageLoad = (e) => {
-        const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
-        if (w && h) setAspect(`${w} / ${h}`);
-    };
-
     const renderBoxes = (detections, highlight) =>
         detections.map((d) => (
             <div
@@ -96,31 +91,30 @@ export default function MlFrame({ snapshot, highlightId = null, small = false, t
             ? snapshot.imageUrl
             : `${API_BASE_URL}${snapshot.imageUrl}`;
         content = (
-            <div className={styles.stage} style={{ aspectRatio: aspect }}>
-                <img className={styles.fill} src={imageSrc} alt="" onLoad={onImageLoad} />
+            <FrameStage className={styles.stage}>
+                <img className={styles.fill} src={imageSrc} alt="" />
                 {renderBoxes(snapshot.detections ?? [], true)}
-            </div>
+            </FrameStage>
         );
     } else if (small) {
         content = null;
     } else {
         content = streaming && streamUrl && !streamError ? (
-            <div className={styles.stage} style={{ aspectRatio: aspect }}>
+            <FrameStage className={styles.stage}>
                 <img
                     key={streamAttempt}
                     className={styles.fill}
                     src={`${streamUrl}?attempt=${streamAttempt}`}
                     alt=""
-                    onLoad={onImageLoad}
                     onError={() => setStreamError(true)}
                 />
-                {renderBoxes(liveBoxes.map(toDetection), false)}
-            </div>
+                {playing && !(source === 'dji' && aircraftVideo.paused) && renderBoxes(liveBoxes.map(toDetection), false)}
+            </FrameStage>
         ) : (
             <span className={styles.placeholder}>
                 {detectorState === 'stopped'
                     ? DETECTOR_STOPPED
-                    : source !== 'webcam' ? DETECTOR_STARTING : playing ? CAMERA_CONNECTING : CAMERA_UNAVAILABLE}
+                    : source === 'dji' ? 'Waiting for Phantom 4 video' : source !== 'webcam' ? DETECTOR_STARTING : playing ? CAMERA_CONNECTING : CAMERA_UNAVAILABLE}
             </span>
         );
     }

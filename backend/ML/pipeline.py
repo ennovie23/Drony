@@ -159,7 +159,8 @@ class FramePipeline:
                 boxes.append(self._box_payload(d, idx))
         for label in ("fire", "smoke"):
             if confirmed[label] and not any(d["label"] == label for d in detections):
-                boxes.append(self._box_payload(primary[label], 0))
+                # A retained video overlay cannot be projected using a new camera pose.
+                boxes.append({**self._box_payload(primary[label], 0), "held": True})
 
         return {
             "timestamp": timestamp,

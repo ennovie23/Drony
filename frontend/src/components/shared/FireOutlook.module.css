@@ -1,0 +1,10 @@
+.legend { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 17px; font-size: 12px; }
+.legend span, .direction, .toggle { display: flex; align-items: center; gap: 7px; }
+.legend b, .direction span { margin-left: auto; font-variant-numeric: tabular-nums; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px #16293320; }
+.readings { display: flex; justify-content: space-between; margin: 10px 0; gap: 4px; font-size: 11px; color: var(--text-muted); flex-wrap: wrap; }
+.readings b { display: block; margin-top: 4px; font-size: 12px; color: var(--text); }
+.direction { font-size: 12px; font-weight: 600; }
+.direction svg { color: var(--accent); }
+.toggle { font-size: 13px; cursor: pointer; }
+.toggle input { accent-color: var(--accent); margin: 0; }

@@ -1,13 +1,11 @@
-/* DRMS palette.
-   The interface itself is neutral grey and ink. Colour is reserved for hazard levels, which
-   follow the PAGASA warning ladder operators already know: yellow, orange, red.
-   Light is the default; [data-theme='dark'] swaps it. The sidebar is a dark "housing" in both. */
+@import '@fontsource-variable/inter/index.css';
+
 :root {
-  --bg: #E4E7EB;
+  --bg: #f0f3f6;
   --surface: #FFFFFF;
   --surface-sunken: #EEF0F3;
-  --line: #D0D5DB;
-  --line-strong: #AEB6BF;
+  --line: #dce2e8;
+  --line-strong: #c9d2da;
 
   --text: #2A3139;
   --text-strong: #11161B;
@@ -15,7 +13,7 @@
   --text-faint: #69737E;
 
   /* Interface accent: ink, so it never competes with a hazard colour */
-  --accent: #11161B;
+  --accent: #08796f;
   --on-accent: #FFFFFF;
   --focus: #1F6FB8;
 
@@ -53,17 +51,16 @@
   --series-5: #85617A;
 
   /* Sidebar housing */
-  --rail: #1B2127;
-  --rail-raised: #262E36;
-  --rail-line: #313A43;
+  --rail: #11262A;
+  --rail-raised: #204046;
+  --rail-line: #315055;
   --rail-text: #E7EBEF;
   --rail-muted: #9AA6B2;
 
-  --font-sans: 'Barlow', system-ui, sans-serif;
-  --font-cond: 'Barlow Semi Condensed', 'Barlow', system-ui, sans-serif;
-
-  --radius: 3px;
-  --topbar-h: 56px;
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-cond: var(--font-sans);
+  --radius: 9px;
+  --topbar-h: 68px;
 }
 
 :root[data-theme='dark'] {
@@ -78,7 +75,7 @@
   --text-muted: #9AA4AE;
   --text-faint: #87919B;
 
-  --accent: #E9EDF1;
+  --accent: #5bdcca;
   --on-accent: #11161B;
   --focus: #6FB0EA;
 
@@ -128,9 +125,4 @@ body {
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
-}
-
-#root,
-.root {
-  display: flex;
 }

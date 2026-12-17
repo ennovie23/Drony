@@ -15,10 +15,16 @@ export default function useLatestDetection() {
         let cancelled = false;
         const poll = async () => {
             try {
-                const res = await fetch(`${API_BASE_URL}/api/detections/latest`);
+                const res = await fetch(`${API_BASE_URL}/api/detections/latest`, {
+                    cache: 'no-store', signal: AbortSignal.timeout(950),
+                });
                 const body = await res.json();
-                if (cancelled || !body.success || !body.data) return;
-                setState({ result: toModelResult(body.data), live: !body.data.stale });
+                if (cancelled) return;
+                if (!body.success || !body.data) {
+                    setState({ result: IDLE, live: false });
+                    return;
+                }
+                setState({ frame: body.data, result: toModelResult(body.data), live: !body.data.stale });
             } catch {
                 if (!cancelled) setState({ result: IDLE, live: false });
             }

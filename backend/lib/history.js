@@ -45,7 +45,7 @@ export function toFireFrame(row) {
     threatScore: isNum(row.threatScore) ? row.threatScore : null,
     resolvedAt: validDate(row.resolvedAt) ? row.resolvedAt : null,
     snapshotId: row.snapshotId ?? null,
-    imageUrl: httpsUrl(row.imageUrl),
+    imageUrl: row.localSnapshot ? `/snapshots/${row.snapshotId}.jpg` : httpsUrl(row.imageUrl),
     trigger: row.trigger ?? null,
   };
 }

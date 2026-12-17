@@ -6,13 +6,13 @@ import { formatStatus } from '../ui/format';
 // What the fire model says right now (or about one saved frame), in the order an operator
 // reads it: is there fire or smoke, how sure is the model, how bad, and which way is it going.
 // `result` comes from toModelResult(); `live` is false when no frames are arriving.
-export default function FireVerdict({ result, live = true, meta, compact = false }) {
+export default function FireVerdict({ result, live = true, meta, compact = false, cameraReceiving = false }) {
     const hazard = live ? result?.primaryHazard : null;
     const score = result?.threatScore ?? 0;
     const tone = hazard ? (threatTone(score) === 'ok' ? 'caution' : threatTone(score)) : null;
 
     let headline;
-    if (!live) headline = 'No camera feed';
+    if (!live) headline = cameraReceiving ? 'Waiting for assessment' : 'No camera feed';
     else if (hazard === 'fire') headline = 'Fire detected';
     else if (hazard === 'smoke') headline = 'Smoke detected';
     else headline = 'No fire or smoke';
@@ -39,9 +39,9 @@ export default function FireVerdict({ result, live = true, meta, compact = false
                 </div>
             )}
 
-            <ThreatScale score={live ? score : null} />
+            {live && <ThreatScale score={score} />}
 
-            {!compact && (
+            {live && !compact && (
                 <div className={styles.rows}>
                     <KeyValue
                         rows={[

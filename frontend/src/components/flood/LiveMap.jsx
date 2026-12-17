@@ -10,7 +10,7 @@ const tileUrl = (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`
 // Web Mercator: degrees → world pixels at zoom z
 function project(lat, lng, z) {
     const size = TILE * 2 ** z;
-    const s = Math.sin((lat * Math.PI) / 180);
+    const s = Math.sin((Math.max(-85.05112878, Math.min(85.05112878, lat)) * Math.PI) / 180);
     return {
         x: ((lng + 180) / 360) * size,
         y: (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * size,

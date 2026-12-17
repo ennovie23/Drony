@@ -29,12 +29,12 @@ function jitter(value, spread, decimals = 1) {
     return Number(next.toFixed(decimals));
 }
 
-function Rotor({ x, y, spin }) {
+function Rotor({ x, y, spin, spinning }) {
     return (
         <g transform={`translate(${x} ${y})`}>
             <circle r="54" className={styles.rotorGuard} />
             <path d="M -32 -40 A 51 51 0 0 1 32 -40" className={styles.rotorArc} />
-            <g className={styles.propeller} style={{ animationDirection: spin }}>
+            <g className={styles.propeller} style={{ animationDirection: spin, animationPlayState: spinning ? 'running' : 'paused' }}>
                 <ellipse rx="38" ry="9" className={styles.propBlade} transform="rotate(-12)" />
                 <line x1="-4" y1="-30" x2="4" y2="30" className={styles.propShaft} />
                 <circle r="3" className={styles.propHub} />
@@ -43,7 +43,7 @@ function Rotor({ x, y, spin }) {
     );
 }
 
-function DroneView({ heading }) {
+function DroneView({ heading, phantom = false, spinning = true }) {
     const rotors = [
         { x: 172, y: 155, spin: 'normal' },
         { x: 428, y: 175, spin: 'reverse' },
@@ -106,7 +106,7 @@ function DroneView({ heading }) {
             ))}
 
             {rotors.map((rotor, i) => (
-                <Rotor key={i} {...rotor} />
+                <Rotor key={i} {...rotor} spinning={spinning} />
             ))}
 
             {/* Fuselage */}
@@ -123,20 +123,20 @@ function DroneView({ heading }) {
             <path d="M 288 392 L 308 393 L 304 405 L 292 405 Z" className={styles.tail} />
 
             {/* Fire module payload */}
-            <g transform="rotate(3 295 445)">
+            {!phantom && <g transform="rotate(3 295 445)">
                 <rect x="250" y="413" width="88" height="62" className={styles.payloadFrame} />
                 <rect x="262" y="424" width="64" height="40" className={styles.payloadBox} />
                 <rect x="280" y="432" width="28" height="16" className={styles.payloadCore} />
                 <circle cx="287" cy="450" r="4" className={styles.payloadWheel} />
                 <circle cx="301" cy="450" r="4" className={styles.payloadWheel} />
                 <text x="294" y="462" className={styles.payloadLabel}>F</text>
-            </g>
+            </g>}
         </svg>
     );
 }
 
 export default function Instrument() {
-    const { drone } = useAppData();
+    const { demoDrone: drone } = useAppData();
     return <InstrumentView drone={drone} />;
 }
 
@@ -171,7 +171,7 @@ function InstrumentView({ drone }) {
     return (
         <div className={styles.page}>
             <TopBar
-                title="Flight"
+                title="Simulated flight"
                 subtitle={t.id}
                 actions={
                     <>

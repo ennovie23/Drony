@@ -9,7 +9,7 @@ const DOCK_SLOTS = 1;
 
 // The drone's payload dock: drop a floating JSN module at a chosen point, or recall one.
 export default function DroneDock() {
-    const { drone, modules, deployModule, recallModule } = useAppData();
+    const { demoDrone: drone, modules, deployModule, recallModule } = useAppData();
     const [deployingId, setDeployingId] = useState(null);
     const [dropPointId, setDropPointId] = useState(null);
 

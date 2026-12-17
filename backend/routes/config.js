@@ -15,7 +15,7 @@ export function createConfigRouter({ env = process.env, onSourceChange = () => {
   router.put('/video', (req, res) => {
     const source = parseVideoSource(req.body?.source);
     if (!source) {
-      return res.status(400).json({ success: false, error: "source must be 'file' or 'webcam'" });
+      return res.status(400).json({ success: false, error: "source must be 'file', 'webcam' or 'dji'" });
     }
     if (source !== buildVideoConfig(settings).source) {
       settings.VIDEO_SOURCE = source;

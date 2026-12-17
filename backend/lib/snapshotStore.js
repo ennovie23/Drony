@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { uploadToCloudinary, deleteFromCloudinary } from './cloudinary.js';
+import { uploadToCloudinary, deleteFromCloudinary, isCloudinaryConfigured } from './cloudinary.js';
 
 const INDEX_FILE = 'snapshots.json';
 // Ids become file names, so only this exact shape is ever written or deleted
@@ -24,8 +24,6 @@ export function createSnapshotStore({
   let writeChain = Promise.resolve();
   let loaded = null; // Promise<Entry[]> once the index has been read
 
-  const isCloudinaryConfigured = () =>
-    Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET);
 
   async function readIndex() {
     let raw;

@@ -1,3 +1,4 @@
+import { feet } from './feet.js';
 // Helpers for the History page: filtering, paging and CSV export of the fire + flood
 // incidents from GET /api/history.
 
@@ -74,7 +75,7 @@ const INCIDENT_COLUMNS = [
     ['Peak Fire Confidence (%)', (r) => r.fireConfidence],
     ['Peak Smoke Confidence (%)', (r) => r.smokeConfidence],
     ['Peak Threat Score', (r) => r.threatScore],
-    ['Peak Water Height (cm)', (r) => r.heightCm],
+    ['Peak Water Height (ft)', (r) => feet(r.heightCm)?.toFixed(3)],
     ['Node', (r) => r.nodeId],
     ['Latitude', (r) => r.location?.latitude],
     ['Longitude', (r) => r.location?.longitude],
@@ -98,7 +99,7 @@ const FRAME_COLUMNS = [
     ['Fire Confidence (%)', (f) => f.fireConfidence],
     ['Smoke Confidence (%)', (f) => f.smokeConfidence],
     ['Threat Score', (f) => f.threatScore],
-    ['Water Height (cm)', (f) => f.heightCm],
+    ['Water Height (ft)', (f) => feet(f.heightCm)?.toFixed(3)],
     ['Node', (f) => f.nodeId],
     ['Trigger', (f) => (f.snapshotId ? f.trigger ?? 'auto' : '')],
     ['Image URL', (f) => httpsOnly(f.imageUrl)],

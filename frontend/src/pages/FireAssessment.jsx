@@ -3,7 +3,8 @@ import { Camera, Trash2, Archive } from "lucide-react";
 import styles from "./FireAssessment.module.css";
 import table from "../components/ui/Table.module.css";
 import TopBar from "../components/shared/TopBar";
-import LocationLine from "../components/shared/LocationLine";
+import { Link } from 'react-router-dom';
+import { sourceLabel } from '../utils/aircraft';
 import MlFrame from "../components/fire/MlFrame";
 import { Card, Chip, KeyValue, Button, Modal } from "../components/ui";
 import FireVerdict from "../components/fire/FireVerdict";
@@ -16,19 +17,15 @@ import useNow from "../hooks/useNow";
 import ScrollStrip from "../components/shared/ScrollStrip";
 
 import { toModelResult } from "../utils/snapshots";
-import useLatestDetection from "../hooks/useLatestDetection";
-import useDetectorControl from "../hooks/useDetectorControl";
-import DetectorControls from "../components/fire/DetectorControls";
 
 // Box coordinates are percentages; webcam boxes carry 4 decimals, so show one.
 const pct = (v) => Number(Number(v).toFixed(1));
 
 export default function FireAssessment() {
   useNow(5000);
-  const { fireSnapshots, analyzing, captureSnapshot, clearSnapshots, deleteSnapshot, videoSource } =
+  const { fireSnapshots, analyzing, captureSnapshot, clearSnapshots, deleteSnapshot, videoSource, aircraftVideo, aircraft } =
     useAppData();
-  const isWebcam = videoSource === "webcam";
-  const detector = useDetectorControl();
+  const { detector, detection } = useAppData();
   const [selectedId, setSelectedId] = useState(null);
   const [highlightId, setHighlightId] = useState(null);
 
@@ -67,14 +64,15 @@ export default function FireAssessment() {
   };
 
   // Live result from the detector, which runs whenever a camera is connected
-  const { result: latestDetection, live } = useLatestDetection();
+  const { result: latestDetection, live: fresh } = detection;
+  const live = fresh && detector.state === 'running' && !aircraftVideo.paused;
 
   // The table lists the selected frame's boxes, or the detector's current ones on the live view
   const liveBoxes = useLiveDetections(!snap && live);
   const detections = [...(snap ? snap.detections : liveBoxes)].sort((a, b) => b.confidence - a.confidence);
 
   // A selected webcam snapshot shows its saved assessment; otherwise the live one
-  const result = snap?.assessment ? toModelResult(snap.assessment) : latestDetection;
+  const result = snap?.assessment ? toModelResult(snap.assessment) : live && !snap ? latestDetection : null;
 
   return (
     <div className={styles.page}>
@@ -106,10 +104,11 @@ export default function FireAssessment() {
       </Modal>
 
       <TopBar
-        title="Fire assessment"
-        subtitle={<LocationLine />}
+        title="Fire review"
+        subtitle={sourceLabel(videoSource)}
         actions={
           <>
+            <Link to="/settings/diagnostics">Diagnostics</Link>
             {snap && (
               <>
                 <Button onClick={() => selectSnapshot(null)}>Back to live</Button>
@@ -122,7 +121,7 @@ export default function FireAssessment() {
             <Button
               variant="primary"
               onClick={captureSnapshot}
-              disabled={analyzing || detector.state !== "running"}
+              disabled={analyzing || !live}
             >
               <Camera />
               {analyzing ? "Analysing…" : "Capture snapshot"}
@@ -132,16 +131,68 @@ export default function FireAssessment() {
       />
 
       <div className={styles.body}>
+        <Card
+          title={`Snapshots (${fireSnapshots.length})`}
+          meta={
+            <span className={styles.stripMeta}>
+
+              {fireSnapshots.length > 0 && (
+                <Button size="sm" onClick={() => setClearModal(true)} disabled={clearing}>
+                  <Trash2 />
+                  {clearing ? "Clearing…" : "Clear"}
+                </Button>
+              )}
+            </span>
+          }
+        >
+          <ScrollStrip className={styles.strip}>
+            {analyzing && (
+              <div className={`${styles.snap} ${styles.pending}`}>
+                <div className={styles.pendingThumb}>Analysing…</div>
+                <span className={styles.snapMeta}>New snapshot</span>
+              </div>
+            )}
+            {!analyzing && fireSnapshots.length === 0 && (
+              <p className={`${table.empty} ${styles.stripEmpty}`}>
+                No snapshots yet
+              </p>
+            )}
+            {fireSnapshots.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className={`${styles.snap} ${s.id === snap?.id ? styles.snapOn : ""}`}
+                onClick={() => selectSnapshot(s.id)}
+              >
+                <MlFrame snapshot={s} small />
+                <span className={styles.snapHead}>
+                  <span>
+                    Frame <span className="mono">{s.frame}</span>
+                  </span>
+                  {s.id === latest?.id && <Chip tone="off">Latest</Chip>}
+                </span>
+                <span className={styles.snapMeta}>
+                  <span className="mono">{s.fireConfidence}%</span> ·{" "}
+                  <span className={styles[toneFor(SEVERITY_TONE, s.severity)]}>
+                    {formatStatus(s.severity)}
+                  </span>
+                </span>
+                <span className={styles.snapMeta}>
+                  {formatStatus(timeAgo(s.capturedAt))}
+                </span>
+              </button>
+            ))}
+          </ScrollStrip>
+        </Card>
         <div className={styles.grid}>
           <div className={styles.column}>
-            <DetectorControls detector={detector} source={isWebcam ? "Webcam" : "Test video"} />
             <MlFrame
               snapshot={snap}
               highlightId={highlightId}
               tag={
                 snap
                   ? `Frame ${snap.frame}${isLatest ? " · latest" : ""} · ${formatTime(snap.capturedAt)}`
-                  : `${{ paused: "Paused", stopped: "Stopped" }[detector.state] ?? "Live"} · ${isWebcam ? "Webcam" : "Test video"}`
+                  : `${{ paused: "Paused", stopped: "Stopped" }[detector.state] ?? (live ? "Live" : "Waiting")} · ${sourceLabel(videoSource)}`
               }
               playing={live}
               detectorState={detector.state}
@@ -201,79 +252,28 @@ export default function FireAssessment() {
 
           <div className={styles.column}>
             <FireVerdict
+              cameraReceiving={aircraft.previewFresh || aircraftVideo.fresh}
               result={result}
-              live={Boolean(snap) || live}
-              meta={snap ? <span>Frame <span className="mono">{snap.frame}</span></span> : live ? "Live" : "Detector not sending"}
+              live={snap ? Boolean(snap.assessment) : live}
+              meta={snap ? <span>Frame <span className="mono">{snap.frame}</span></span> : live ? "Live" : detector.state}
             />
 
-            <Card>
+            {snap && <Card title="Snapshot details">
               <KeyValue
                 rows={[
                   {
                     label: "Captured",
-                    value: snap ? formatStatus(timeAgo(snap.capturedAt)) : "Live",
+                    value: formatTime(snap.capturedAt),
                   },
-                  { label: "Boxes", value: snap ? snap.detections.length : "—" },
-                  { label: "Source", value: isWebcam ? "Webcam" : "Test video" },
+                  { label: "Boxes", value: snap.detections.length },
+                  { label: "Source", value: sourceLabel(snap.assessment?.source) },
                 ]}
               />
-            </Card>
+            </Card>}
           </div>
         </div>
 
-        <Card
-          title={`Snapshots (${fireSnapshots.length})`}
-          meta={
-            <span className={styles.stripMeta}>
-              Click a snapshot to view its result
-              {fireSnapshots.length > 0 && (
-                <Button size="sm" onClick={() => setClearModal(true)} disabled={clearing}>
-                  <Trash2 />
-                  {clearing ? "Clearing…" : "Clear"}
-                </Button>
-              )}
-            </span>
-          }
-        >
-          <ScrollStrip className={styles.strip}>
-            {analyzing && (
-              <div className={`${styles.snap} ${styles.pending}`}>
-                <div className={styles.pendingThumb}>Analysing…</div>
-                <span className={styles.snapMeta}>New snapshot</span>
-              </div>
-            )}
-            {!analyzing && fireSnapshots.length === 0 && (
-              <p className={`${table.empty} ${styles.stripEmpty}`}>
-                No snapshots yet — fire detections will appear here
-              </p>
-            )}
-            {fireSnapshots.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className={`${styles.snap} ${s.id === snap?.id ? styles.snapOn : ""}`}
-                onClick={() => selectSnapshot(s.id)}
-              >
-                <MlFrame snapshot={s} small />
-                <span className={styles.snapHead}>
-                  <span>
-                    Frame <span className="mono">{s.frame}</span>
-                  </span>
-                  {s.id === latest?.id && <Chip tone="off">Latest</Chip>}
-                </span>
-                <span className={styles.snapMeta}>
-                  <span className="mono">{s.fireConfidence}%</span> ·{" "}
-                  <span className={styles[toneFor(SEVERITY_TONE, s.severity)]}>
-                    {formatStatus(s.severity)}
-                  </span>
-                </span>
-                <span className={styles.snapMeta}>
-                  {formatStatus(timeAgo(s.capturedAt))}
-                </span>
-              </button>
-            ))}
-          </ScrollStrip>
-        </Card>
+
       </div>
     </div>
   );

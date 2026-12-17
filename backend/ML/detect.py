@@ -29,12 +29,12 @@ except ValueError as e:
     print(f"Error: {e}")
     exit(1)
 
-# Frame source: "file" plays a test video, "webcam" reads the live camera
+# Capture input for playback, local webcam, or the DJI station receiver.
 video_source = os.getenv("VIDEO_SOURCE", "file").strip().lower()
 webcam_index = int(os.getenv("WEBCAM_INDEX", "0"))
 stream_port = int(os.getenv("STREAM_PORT", "5002"))
 snapshot_cooldown_s = float(os.getenv("SNAPSHOT_COOLDOWN_S", "60"))
-is_webcam = video_source == "webcam"
+is_dji = video_source == "dji"
 
 if video_source == "file":
     video_filename = os.getenv("ACTIVE_VIDEO", "severe.mp4")
@@ -50,8 +50,8 @@ if video_source == "file":
         else:
             print(f"Error: No test video found in {test_dir}")
             exit(1)
-elif not is_webcam:
-    print(f"Error: Unknown VIDEO_SOURCE '{video_source}' (expected 'file' or 'webcam')")
+elif video_source not in ("webcam", "dji"):
+    print(f"Error: Unknown VIDEO_SOURCE '{video_source}' (expected 'file', 'webcam' or 'dji')")
     exit(1)
 
 # Launched by the backend: exit with it instead of lingering as an orphan that
@@ -71,8 +71,9 @@ model = YOLO(model_path)
 log(f"Detection settings: {settings}")
 
 # Configure backend ingestion endpoints
-backend_url = "http://localhost:5001/api/detections"
-snapshots_url = "http://localhost:5001/api/snapshots"
+api_root = f"http://127.0.0.1:{int(os.getenv('PORT', '5001'))}/api"
+backend_url = f"{api_root}/detections"
+snapshots_url = f"{api_root}/snapshots"
 
 def make_sender(url, maxsize, what):
     # Non-blocking async queue: the detection loop never waits on HTTP.
@@ -123,6 +124,7 @@ def analyse(pipeline, frame):
     global frame_index
     frame_index += 1
     frame_payload = pipeline.process(frame, frame_index, datetime.now(timezone.utc).isoformat())
+    frame_payload['source'] = video_source
     send_frame_assessment(frame_payload)
     return frame_payload
 
@@ -136,7 +138,7 @@ def start_live_outputs():
     latest_frame = LatestFrame()
     capture_flag = CaptureFlag()
     pause_state = PauseState()
-    start_stream_server(stream_port, latest_frame, capture_flag, pause_state)
+    start_stream_server(stream_port, latest_frame, capture_flag, pause_state, source=video_source)
     snapshot_trigger = SnapshotTrigger(snapshot_cooldown_s)
     send_snapshot = make_sender(snapshots_url, 2, "snapshot")
 
@@ -161,22 +163,39 @@ def start_live_outputs():
     return publish_frame, save_snapshot_if_due, pause_state
 
 
-def run_webcam():
-    publish_frame, save_snapshot_if_due, pause_state = start_live_outputs()
-    log(f"Webcam mode (stream: http://localhost:{stream_port}/stream)")
+def open_live_capture():
+    if not is_dji:
+        return cv2.VideoCapture(webcam_index)
+    preview = os.getenv("DJI_PREVIEW_URL")
+    if preview:
+        cap = cv2.VideoCapture(preview, cv2.CAP_FFMPEG,
+                               [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 4000, cv2.CAP_PROP_READ_TIMEOUT_MSEC, 2500])
+        if cap.isOpened():
+            return cap
+        cap.release()
+    return cv2.VideoCapture(
+        os.getenv("DJI_STREAM_URL", "rtsp://127.0.0.1:8554/live/phantom4"),
+        cv2.CAP_FFMPEG,
+        [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 2500, cv2.CAP_PROP_READ_TIMEOUT_MSEC, 2000],
+    )
 
-    # Detection starts when the webcam is plugged in and pauses when it's unplugged
+
+def run_live():
+    publish_frame, save_snapshot_if_due, pause_state = start_live_outputs()
+    log(f"{video_source} mode (stream: http://localhost:{stream_port}/stream)")
+
+    # Open or reopen the capture source when frames become available.
     while True:
         cap = open_when_available(
-            lambda: cv2.VideoCapture(webcam_index),
-            on_waiting=lambda: log(f"Waiting for webcam {webcam_index} — plug one in..."),
+            open_live_capture,
+            on_waiting=lambda: log(f"Waiting for {video_source} video..."),
         )
-        log(f"Webcam {webcam_index} connected, starting detection")
-        pipeline = make_pipeline(cap)
+        log(f"{video_source} connected, starting detection")
+        pipeline = None
 
         # Read the camera on its own thread so the stream runs at camera speed;
         # the models analyse whichever frame is newest when they're free.
-        grabber = FrameGrabber(cap, on_frame=publish_frame)
+        grabber = FrameGrabber(cap, on_frame=publish_frame, max_failures=1 if is_dji else 30)
         grabber.start()
         grabbed_version = 0
 
@@ -191,12 +210,15 @@ def run_webcam():
             if pause_state.paused:
                 continue
 
+            height, width = frame.shape[:2]
+            if pipeline is None or (pipeline.frame_width, pipeline.frame_height) != (width, height):
+                pipeline = FramePipeline(model, classify_fire_crop, settings, width, height)
             frame_payload = analyse(pipeline, frame)
             save_snapshot_if_due(frame, frame_payload)
 
         grabber.stop()
         cap.release()
-        log(f"Lost webcam {webcam_index} (no frames); waiting for it to come back...")
+        log(f"Lost {video_source} (no frames); waiting for it to come back...")
 
 
 def run_file():
@@ -240,7 +262,7 @@ def run_file():
     cap.release()
 
 
-if is_webcam:
-    run_webcam()
+if video_source != "file":
+    run_live()
 else:
     run_file()

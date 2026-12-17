@@ -18,7 +18,20 @@ export const NODE_STALE_MS = 25_000;
 export const STATION_STALE_MS = 6_000;
 export const SERIAL_STALE_MS = 3_000;
 
-export const DEFAULT_SETTINGS = { mount: 'float', medium: 'water', probeDepthCm: 0, referenceCm: 100 };
+export const DEFAULT_SETTINGS = {
+    mount: 'float', medium: 'water', probeDepthCm: 0, referenceCm: 100, waterMultiplier: WATER_SPEED / AIR_SPEED,
+};
+
+export function waterMultiplier(settings) {
+    const value = settings.waterMultiplier;
+    return Number.isFinite(value) && value > 0 ? value : DEFAULT_SETTINGS.waterMultiplier;
+}
+
+export function multiplierFromDepth(depthCm, probeDepthCm, rawCm) {
+    if (!Number.isFinite(rawCm) || rawCm <= 0 || depthCm <= probeDepthCm) return null;
+    const multiplier = (depthCm - probeDepthCm) / rawCm;
+    return Number.isFinite(multiplier) && multiplier > 0 ? multiplier : null;
+}
 
 // Undo an old firmware's own water conversion, so every distance is air-calibrated
 export function toAirCalibrated(item) {
@@ -30,7 +43,7 @@ export function toAirCalibrated(item) {
 export function trueDistance(distanceCm, settings) {
     if (distanceCm == null) return null;
     const throughWater = settings.mount === 'float' && settings.medium === 'water';
-    return throughWater ? (distanceCm * WATER_SPEED) / AIR_SPEED : distanceCm;
+    return throughWater ? distanceCm * waterMultiplier(settings) : distanceCm;
 }
 
 export function floodHeight(distanceCm, settings) {
@@ -109,7 +122,7 @@ export function sensorHealth({ status, station, last, now, connectedAt }) {
 
     let depth;
     if (!last) depth = row('Depth sensor', 'off', '—');
-    else if (last.distanceCm == null) depth = row('Depth sensor', 'danger', 'No echo. Check wiring, or water may be under ~1 m');
+    else if (last.distanceCm == null) depth = row('Depth sensor', 'danger', 'No echo. Check wiring, or water may be under ~3.3 ft');
     else depth = row('Depth sensor', live ? 'ok' : 'off', live ? 'Getting echoes' : 'No recent reading');
 
     let gps;
@@ -159,10 +172,10 @@ export function floodSummary({ status, readings, settings }, now) {
     const lastValid = readings.findLast((r) => r.distanceCm != null);
     const live = Boolean(connected && last && now - last.timestamp < staleAfter(last));
     const points = readings
-        .filter((r) => r.distanceCm != null)
+        .filter((r) => r.node === last?.node && r.distanceCm != null)
         .map((r) => ({ timestamp: r.timestamp, heightCm: floodHeight(r.distanceCm, settings) }));
-    const height = lastValid ? floodHeight(lastValid.distanceCm, settings) : null;
-    return { connected, live, last, lastValid, points, height, trend: live ? floodTrend(points) : null };
+    const height = floodHeight(last?.distanceCm, settings);
+    return { connected, live, last, lastValid, points, height, trend: live && height != null ? floodTrend(points) : null };
 }
 
 // 4_000 → '4 s ago'

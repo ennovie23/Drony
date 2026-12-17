@@ -1,13 +1,12 @@
-// 'file' or 'webcam' (any case), otherwise null
+// Recognized capture modes (any case), otherwise null.
 export function parseVideoSource(value) {
   const source = typeof value === 'string' ? value.trim().toLowerCase() : '';
-  return source === 'file' || source === 'webcam' ? source : null;
+  return ['dji', 'file', 'webcam'].includes(source) ? source : null;
 }
 
-// What the detector analyses: the test video file or the webcam. Either way the
-// pages show detect.py's stream of the frames it analysed, so the live boxes match.
+// The browser consumes the detector preview for every capture source.
 export function buildVideoConfig(env) {
-  const source = parseVideoSource(env.VIDEO_SOURCE) === 'webcam' ? 'webcam' : 'file';
+  const source = parseVideoSource(env.VIDEO_SOURCE) ?? 'file';
   const filename = env.ACTIVE_VIDEO || 'smoke.mp4';
   const port = env.PORT || 5001;
   const streamPort = env.STREAM_PORT || 5002;

@@ -39,12 +39,16 @@ export function createWeatherRouter({
   const cache = new Map(); // "lat,lon" → { at, data }
 
   router.get('/flight', async (req, res) => {
+    const field = env.DJI_BRIDGE === '1';
+    if (field && req.get('X-Drony-Weather') !== 'online') {
+      return res.status(503).json({ success: false, error: 'Weather unavailable in offline field mode' });
+    }
     const coords = parseCoords(req.query);
     if (coords === undefined) {
       return res.status(400).json({ success: false, error: 'lat and lon must be valid coordinates' });
     }
     const source = coords ? 'device' : 'site';
-    const { lat, lon } = coords ?? site;
+    const { lat, lon } = coords ?? (field ? parseCoords(site) : site);
     const key = `${lat},${lon}`;
     const hit = cache.get(key);
 
@@ -55,7 +59,7 @@ export function createWeatherRouter({
       const weather = await fetchFlightWeather({ lat, lon, fetchImpl });
       // The name only needs looking up once per cell; a failed lookup just leaves it blank
       let name = coords ? hit?.data.location.name : site.name;
-      if (coords && name === undefined) name = await placeNameImpl({ lat, lon }).catch(() => null);
+      if (!field && coords && name === undefined) name = await placeNameImpl({ lat, lon }).catch(() => null);
 
       const data = { ...weather, location: { name, lat, lon, source }, fetchedAt: new Date(now()).toISOString(), stale: false };
       cache.delete(key);

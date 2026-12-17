@@ -17,9 +17,10 @@ test('webcam source exposes the stream url', () => {
   assert.equal(config.streamUrl, 'http://localhost:6000/stream');
 });
 
-test('parseVideoSource accepts only file or webcam', () => {
+test('parseVideoSource accepts file, webcam and DJI', () => {
   assert.equal(parseVideoSource(' Webcam '), 'webcam');
   assert.equal(parseVideoSource('file'), 'file');
+  assert.equal(buildVideoConfig({ VIDEO_SOURCE: 'DJI' }).source, 'dji');
   assert.equal(parseVideoSource('camera'), null);
   assert.equal(parseVideoSource(undefined), null);
 });

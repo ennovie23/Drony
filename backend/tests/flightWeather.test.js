@@ -150,6 +150,29 @@ test('route rejects bad coordinates and survives a failed name lookup', async ()
   } finally { await close(); }
 });
 
+test('current rain rate accounts for interval length without rescaling hourly values', () => {
+  const w = toFlightWeather({ ...SAMPLE, current: { ...SAMPLE.current, interval: 900, precipitation: .3 } });
+  assert.equal(w.current.rain, 1.2);
+  assert.equal(w.hours[1].rain, 3);
+  assert.equal(w.assessment.verdict, 'CAUTION');
+});
+
+test('field mode only fetches explicitly enabled weather, rounded and without place lookup', async () => {
+  const calls = [];
+  const { url, close } = await serve({ env: { DJI_BRIDGE: '1' },
+    fetchImpl: async u => { calls.push(u); return { ok: true, json: async () => SAMPLE }; },
+  });
+  try {
+    assert.equal((await fetch(url)).status, 503);
+    assert.equal(calls.length, 0);
+    const res = await fetch(url + '?lat=14.7381&lon=121.0192', { headers: { 'X-Drony-Weather': 'online' } });
+    assert.equal(res.status, 200);
+    assert.equal(calls.length, 1);
+    assert.equal(new URL(calls[0]).searchParams.get('latitude'), '14.74');
+    assert.equal(new URL(calls[0]).searchParams.get('longitude'), '121.02');
+  } finally { await close(); }
+});
+
 test('toPlaceName picks the local area and city', () => {
   assert.equal(toPlaceName({ name: 'Deparo', address: { quarter: 'Deparo', city: 'Caloocan' } }), 'Deparo, Caloocan');
   assert.equal(toPlaceName({ address: { town: 'Bulakan', state: 'Bulacan' } }), 'Bulakan');

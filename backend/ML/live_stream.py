@@ -1,9 +1,15 @@
 import errno
 import json
+import os
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
+
+
+class PreviewServer(ThreadingHTTPServer):
+    # On Windows SO_REUSEADDR can steal another detector's port, or report access denied.
+    allow_reuse_address = os.name != "nt"
 
 
 class LatestFrame:
@@ -12,13 +18,19 @@ class LatestFrame:
     def __init__(self):
         self._cond = threading.Condition()
         self._jpeg = None
+        self._updated = None
         self._version = 0
 
     def set(self, jpeg):
         with self._cond:
+            self._updated = time.monotonic()
             self._jpeg = jpeg
             self._version += 1
             self._cond.notify_all()
+
+    def is_fresh(self):
+        with self._cond:
+            return self._updated is not None and time.monotonic() - self._updated < 3.0
 
     def wait_newer(self, last_version, timeout):
         with self._cond:
@@ -80,7 +92,7 @@ def bind_when_free(make_server, port, timeout_s=15.0, interval_s=0.25):
             time.sleep(interval_s)
 
 
-def start_stream_server(port, latest, capture, pause=None, bind_timeout_s=15.0):
+def start_stream_server(port, latest, capture, pause=None, bind_timeout_s=15.0, source=None):
     """Serves GET /stream (MJPEG), GET /status, and POST /capture, /pause, /resume
     on a daemon thread."""
     pause = pause or PauseState()
@@ -115,6 +127,9 @@ def start_stream_server(port, latest, capture, pause=None, bind_timeout_s=15.0):
 
         def do_GET(self):
             path = urlsplit(self.path).path
+            if path == "/feed":
+                self._json({"source": source, "fresh": latest.is_fresh(), "paused": pause.paused})
+                return
             if path == "/status":
                 self._json({"paused": pause.paused})
                 return
@@ -148,7 +163,7 @@ def start_stream_server(port, latest, capture, pause=None, bind_timeout_s=15.0):
             pass  # keep detect.py output readable
 
     # Localhost only: this is a live webcam feed, not something to share on the LAN
-    server = bind_when_free(lambda: ThreadingHTTPServer(("127.0.0.1", port), Handler), port, bind_timeout_s)
+    server = bind_when_free(lambda: PreviewServer(("127.0.0.1", port), Handler), port, bind_timeout_s)
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server

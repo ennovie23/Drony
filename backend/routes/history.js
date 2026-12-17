@@ -14,7 +14,7 @@ const FIRE_FIELDS = {
 //                        frame/reading of each incident (for the raw CSV export)
 //   GET   /incidents/:id → { success, data: incident } one incident with its frames
 //   PATCH /resolve     { hazardType, from, to, nodeId? } → resolves an incident's rows
-export function createHistoryRouter({ db, now = Date.now }) {
+export function createHistoryRouter({ db, now = Date.now, localSnapshots }) {
   const router = express.Router();
   router.use(express.json());
 
@@ -25,6 +25,12 @@ export function createHistoryRouter({ db, now = Date.now }) {
       hazard === 'flood' ? [] : db.frameAssessment.findMany({ select: FIRE_FIELDS, orderBy: { timestamp: 'desc' }, take: MAX_ROWS }),
       hazard === 'fire' ? [] : db.floodReading.findMany({ orderBy: { recordedAt: 'desc' }, take: MAX_ROWS }),
     ]);
+    if (localSnapshots && fireRows.length) {
+      const retained = new Set((await localSnapshots.listAll()).map(entry => entry.id));
+      for (const row of fireRows) {
+        row.localSnapshot = retained.has(row.snapshotId) && /^SNAP-\d{6,}-\d+$/.test(row.snapshotId);
+      }
+    }
     return buildIncidents({ fireRows, floodRows, now: now(), withFrames });
   }
 

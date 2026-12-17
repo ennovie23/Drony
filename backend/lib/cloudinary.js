@@ -7,7 +7,7 @@ cloudinary.config({
 });
 
 export const isCloudinaryConfigured = () =>
-  Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET);
+  process.env.DJI_BRIDGE !== '1' && Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET);
 
 /**
  * Uploads an image (file path or base64 data URI) to Cloudinary.

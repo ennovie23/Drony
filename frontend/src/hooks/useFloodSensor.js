@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SerialSensor } from '../utils/floodSerial';
-import { DEFAULT_SETTINGS, toAirCalibrated } from '../utils/floodSensor';
+import { DEFAULT_SETTINGS, floodHeight, toAirCalibrated, staleAfter } from '../utils/floodSensor';
 import { shouldSave, toFloodRecord } from '../utils/floodRecord';
+import { acceptsSample, sensorId, sequenceRestarted } from '../utils/deployment';
+import { waterMode } from '../utils/floodMotion';
 import { API_BASE_URL } from '../config';
 
 // Readings kept in memory for the chart (the sensor sends one every ~10 s)
@@ -16,10 +18,7 @@ function loadSettings() {
     }
 }
 
-// Live flood sensor over USB. `readings` holds every packet, including no-echo ones
-// (distanceCm null); distances are air-calibrated (see utils/floodSensor.js).
-// Each reading is also posted to /api/flood/readings to keep it in the database;
-// `storage` says how many were saved this session and the last save error, if any.
+// The raw receiver stays online while floating water sensors await release.
 export default function useFloodSensor() {
     const [status, setStatus] = useState('disconnected');
     const [connectedAt, setConnectedAt] = useState(null);
@@ -32,8 +31,33 @@ export default function useFloodSensor() {
     const paused = useRef(false);
     // Read from inside the sensor callbacks, which are set up once
     const settingsRef = useRef(settings);
-    settingsRef.current = settings;
+
     const lastSerialSaved = useRef(null);
+    const [receivers, setReceivers] = useState(new Map());
+    const [drops, setDrops] = useState(new Map());
+    const dropRef = useRef(drops);
+    const receiverRef = useRef(receivers);
+    const resetSession = useCallback(() => {
+        dropRef.current = new Map();
+        setDrops(dropRef.current);
+        setReadings([]);
+        receiverRef.current = new Map();
+        setReceivers(receiverRef.current);
+        lastSerialSaved.current = null;
+    }, []);
+
+    const changeDrop = useCallback((id, deployed) => {
+        const last = receiverRef.current.get(id);
+        if (deployed && (!waterMode(settingsRef.current) || !last ||
+            Date.now() - last.timestamp >= staleAfter(last))) return;
+        const next = new Map(dropRef.current);
+        if (deployed) next.set(id, { at: Date.now(), seq: last.seq });
+        else next.delete(id);
+        dropRef.current = next;
+        setDrops(next);
+        if (last?.source === 'serial') lastSerialSaved.current = null;
+        setReadings(rows => rows.filter(r => sensorId(r) !== id));
+    }, []);
 
     useEffect(() => {
         const save = async (item) => {
@@ -53,7 +77,19 @@ export default function useFloodSensor() {
             }
         };
         const add = (item) => {
-            setReadings((prev) => [...prev.slice(-(MAX_READINGS - 1)), item]);
+            const id = sensorId(item);
+            const previous = receiverRef.current.get(id);
+            receiverRef.current = new Map(receiverRef.current).set(id, item);
+            setReceivers(receiverRef.current);
+            // A restarted node may be back on the aircraft. Require a new drop.
+            if (dropRef.current.has(id) && sequenceRestarted(previous, item)) changeDrop(id, false);
+            if (!acceptsSample(item, settingsRef.current, dropRef.current, previous)) return;
+            const sample = {
+                ...item,
+                waterSample: waterMode(settingsRef.current),
+                measuredCm: floodHeight(item.distanceCm, settingsRef.current),
+            };
+            setReadings((prev) => [...prev.slice(-(MAX_READINGS - 1)), sample]);
             save(item);
         };
         sensor.current = new SerialSensor({
@@ -61,6 +97,7 @@ export default function useFloodSensor() {
             onStation: setStation,
             onReading: (reading) => add({ ...reading, source: 'serial' }),
             onStatus: (next) => {
+                resetSession();
                 setStatus(next);
                 if (next === 'connected') setConnectedAt(Date.now());
             },
@@ -95,7 +132,7 @@ export default function useFloodSensor() {
             serial?.removeEventListener('connect', onPlugIn);
             sensor.current.disconnect();
         };
-    }, []);
+    }, [resetSession, changeDrop]);
 
     const connect = useCallback(async () => {
         paused.current = false;
@@ -116,22 +153,25 @@ export default function useFloodSensor() {
     }, []);
 
     const setSettings = useCallback((patch) => {
-        setSettingsState((prev) => {
-            const next = { ...prev, ...patch };
-            try {
-                localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
-            } catch {
-                // storage unavailable: settings last for this visit only
-            }
-            return next;
-        });
-    }, []);
+        const prev = settingsRef.current;
+        const next = { ...prev, ...patch };
+        if (prev.mount !== next.mount || prev.medium !== next.medium) resetSession();
+        settingsRef.current = next;
+        setSettingsState(next);
+        try {
+            localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+        } catch { /* Session only */ }
+    }, [resetSession]);
 
     return {
         status,
         connectedAt,
         station,
         readings,
+        receivers,
+        drops,
+        changeDrop,
+        gated: waterMode(settings),
         problem,
         storage,
         clearProblem: () => setProblem(''),

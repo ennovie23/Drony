@@ -1,0 +1,32 @@
+plugins { id 'com.android.application' }
+
+def localConfig = new Properties()
+def settingsFile = rootProject.file('local.properties')
+if (settingsFile.exists()) settingsFile.withInputStream { localConfig.load(it) }
+
+android {
+    namespace 'org.drony.bridge'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'org.drony.bridge'
+        minSdk 23
+        targetSdk 32
+        versionCode 1
+        versionName '1.0'
+        manifestPlaceholders = [djiKey: localConfig.getProperty('DJI_APP_KEY', System.getenv('DJI_APP_KEY') ?: '')]
+        ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
+    }
+    packaging {
+        jniLibs { useLegacyPackaging = true; keepDebugSymbols += ['**/*.so'] }
+        resources { excludes += ['META-INF/rxjava.properties'] }
+    }
+    useLibrary 'org.apache.http.legacy'
+}
+
+dependencies {
+    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation('com.dji:dji-sdk:4.18') { exclude module: 'library-anti-distortion' }
+    testImplementation 'junit:junit:4.13.2'
+    compileOnly 'com.dji:dji-sdk-provided:4.18'
+}

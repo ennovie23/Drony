@@ -35,6 +35,7 @@ export function createPlaceRouter({
   };
 
   router.get('/', async (req, res) => {
+    if (process.env.DJI_BRIDGE === '1') return res.json({ name: null });
     const lat = Number(req.query.lat);
     const lon = Number(req.query.lon);
     if (req.query.lat == null || req.query.lon == null || !Number.isFinite(lat) || !Number.isFinite(lon)

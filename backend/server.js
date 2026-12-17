@@ -6,7 +6,9 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 
 // ── Route modules ─────────────────────────────────────────────────────────────
-import detectionRoutes from './routes/detections.js';
+import { createDetectionsRouter } from './routes/detections.js';
+import { createAircraftTelemetry } from './lib/aircraftTelemetry.js';
+import { createPreviewRelay, startBridgeIngress } from './lib/bridgeIngress.js';
 import { createConfigRouter } from './routes/config.js';
 import snapshotRoutes, { SNAPSHOTS_DIR, snapshotStore } from './routes/snapshots.js';
 import { createWeatherRouter } from './routes/weather.js';
@@ -42,10 +44,19 @@ fs.mkdirSync(SNAPSHOTS_DIR, { recursive: true });
 app.use('/snapshots', express.static(SNAPSHOTS_DIR));
 
 // ── API Routes ────────────────────────────────────────────────────────────────
-app.use('/api/detections', detectionRoutes);
+let activeSource = (process.env.VIDEO_SOURCE || 'file').trim().toLowerCase();
+const preview = createPreviewRelay();
+const telemetry = createAircraftTelemetry();
+const detections = createDetectionsRouter({ getSource: () => activeSource });
+app.use('/api/detections', detections);
+app.get('/api/aircraft/latest', (_req, res) => res.set('Cache-Control', 'no-store').json({ ...telemetry.read(), previewFresh: preview.fresh() }));
 // Switching the video source restarts detect.py on the new one
 app.use('/api/config',     createConfigRouter({
-  onSourceChange: (source) => detector?.restart({ VIDEO_SOURCE: source }),
+  onSourceChange: (source) => {
+    activeSource = source;
+    detections.clearLive();
+    detector?.restart({ VIDEO_SOURCE: source });
+  },
 }));
 
 // Flood sensor readings the dashboard receives over USB, kept in the database
@@ -57,7 +68,7 @@ app.use('/api/detector',   createDetectorRouter({
   streamPort: Number(process.env.STREAM_PORT) || 5002,
 }));
 // Fire snapshots + flood readings for the History page
-app.use('/api/history',    createHistoryRouter({ db: prisma }));
+app.use('/api/history',    createHistoryRouter({ db: prisma, localSnapshots: process.env.DJI_BRIDGE === '1' ? snapshotStore : null }));
 // Site weather + GO / CAUTION / NO-GO flight advice
 app.use('/api/weather',    createWeatherRouter());
 // Street name for a flood sensor's GPS position (Flood page)
@@ -71,13 +82,16 @@ app.get('/', (req, res) => {
 // ── Start ─────────────────────────────────────────────────────────────────────
 // Express 5 still calls this when listening fails, so a second backend started by
 // mistake must stop here: otherwise its detect.py would feed frames into the first one
-app.listen(PORT, (err) => {
+const bridgeEnabled = process.env.DJI_BRIDGE === '1';
+if (bridgeEnabled) app.get('/internal/bridge-preview.mjpg', preview.stream);
+app.listen(PORT, bridgeEnabled ? '127.0.0.1' : undefined, (err) => {
   if (err) {
     console.error(err.code === 'EADDRINUSE'
       ? `Port ${PORT} is already in use: another backend is probably running. Stop it first.`
       : `Could not start the server: ${err.message}`);
     process.exit(1);
   }
+  if (bridgeEnabled) startBridgeIngress(path.join(__dirname, '.dji'), telemetry, preview);
   console.log(`Server running → http://localhost:${PORT}`);
   console.log(`Active video   → ${process.env.ACTIVE_VIDEO || 'smoke.mp4'}`);
 

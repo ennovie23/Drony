@@ -16,47 +16,12 @@
     color: var(--text-strong);
 }
 
-.dismiss {
-    margin-left: auto;
-    padding: 0;
-    border: 0;
-    background: none;
-    font: inherit;
-    font-weight: 600;
-    color: var(--text-strong);
-    text-decoration: underline;
-    cursor: pointer;
-}
-
 .top {
     display: grid;
     grid-template-columns: 400px minmax(0, 1fr);
     align-items: stretch;
     gap: 16px;
 }
-
-.bottom {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 16px;
-}
-
-/* ── Water level ── */
-.banner {
-    margin: 0 -16px 14px;
-    padding: 10px 16px;
-    font-family: var(--font-cond);
-    font-size: 24px;
-    font-weight: 700;
-    line-height: 1.1;
-}
-
-.ok { background: var(--ok-soft); color: var(--ok); font-weight: 600; font-size: 20px; }
-.caution { background: var(--yellow); color: var(--on-yellow); }
-.warn { background: var(--orange); color: var(--on-orange); }
-.danger { background: var(--red); color: var(--on-red); }
-.idle,
-.off { background: var(--surface-sunken); color: var(--text-muted); font-weight: 600; font-size: 20px; }
 
 .levelBody {
     display: flex;
@@ -72,7 +37,7 @@
 .height {
     font-family: var(--font-cond);
     font-variant-numeric: tabular-nums;
-    font-size: 56px;
+    font-size: clamp(32px, 4vw, 46px);
     font-weight: 600;
     line-height: 1;
     color: var(--text-strong);
@@ -96,28 +61,12 @@
 }
 
 .rate {
-    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 20px;
     font-weight: 600;
     color: var(--text-strong);
-}
-
-.rising {
-    color: var(--red-text);
-}
-
-.toNext {
-    margin-top: 2px;
-    color: var(--text-muted);
-}
-
-.toNext strong {
-    color: var(--text-strong);
-    font-weight: 600;
-}
-
-.facts {
-    margin-top: 12px;
-    font-size: 13px;
 }
 
 .chartCard {
@@ -143,7 +92,7 @@
 
 .check {
     display: grid;
-    grid-template-columns: auto 140px 1fr;
+    grid-template-columns: auto minmax(84px, 30%) 1fr;
     align-items: center;
     column-gap: 10px;
     padding: 8px 0;
@@ -174,6 +123,21 @@
     margin-bottom: 0;
 }
 
+.calibration {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+    margin: 0;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}
+
+.calibration legend { padding: 0 4px; font-weight: 600; }
+.calibration p { margin: 0; }
+.formula { font-variant-numeric: tabular-nums; font-weight: 600; }
+.calibrationRow { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px; }
+
 .field {
     display: flex;
     flex-direction: column;
@@ -189,7 +153,7 @@
 .inputWrap {
     display: inline-flex;
     align-items: center;
-    width: 120px;
+    width: 150px;
     border: 1px solid var(--line-strong);
     border-radius: var(--radius);
     background: var(--surface);
@@ -224,8 +188,14 @@
 }
 
 @media (max-width: 1100px) {
-    .top,
-    .bottom {
+    .top {
         grid-template-columns: minmax(0, 1fr);
     }
+}
+
+.dismiss { background: transparent; border: 0; color: inherit; cursor: pointer; text-decoration: underline; }
+@media(max-width:480px) {
+    .levelBody { gap: 6px; }
+    .levelBody svg:first-child { max-width: 100px; }
+    .settings > header { flex-wrap: wrap; }
 }
