@@ -90,7 +90,7 @@ function Observation({ row }) {
 export default function FieldMap({ compact = false, preferred, incident, rows = empty, focus, layers = {}, inspect = false, replay, onPick, position, route, follow, stopFollowing, spatial = false, setSpatial }) {
     const { aircraft, flightPath, fireMap } = useAppData();
     const { fires = empty, roofs = empty, zones = empty } = layers.fire === false ? {} : replay ?? fireMap;
-    const sightlines = replay || layers.fire === false ? empty : fireMap.observation.points;
+    const sightlines = layers.fire === false ? empty : replay ? replay.sightlines ?? empty : fireMap.observation.points;
     const wind = windTo(replay ? replay.conditions : fireMap.conditions);
     const { device } = useLocation();
     const live = useFloodSensorContext();
@@ -190,6 +190,10 @@ export default function FieldMap({ compact = false, preferred, incident, rows = 
             {incident && <CircleMarker center={incident} radius={10} interactive={false}
                 pathOptions={{ color: '#fff', fillColor: '#94591d', fillOpacity: 1 }}>
                 <Tooltip permanent direction="top">History · {incident.label}</Tooltip>
+            </CircleMarker>}
+            {replay?.aircraft && <CircleMarker center={replay.aircraft} radius={7}
+                pathOptions={{ color: '#fff', fillColor: '#09765e', fillOpacity: 1 }}>
+                <Tooltip>Replay aircraft</Tooltip>
             </CircleMarker>}
             {!replay && layers.aircraft !== false && <>
                 {flightPath.length > 1 && <Polyline positions={flightPath} interactive={false}

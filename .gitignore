@@ -25,5 +25,8 @@ setup-log.txt
 # Webcam test snapshots (local only)
 backend/ML/snapshots/
 
+# Private offline flight analysis and telemetry
+*.drony.json
+
 # Python bytecode
 __pycache__/

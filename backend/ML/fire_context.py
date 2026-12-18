@@ -60,6 +60,9 @@ class Evidence:
         self.screen = scene and scene["screen"]
         if self.screen:
             reason = "screen"
+        elif reason == "weak" and self.count:
+            # A screen-only sample can veto, never refresh or supply a mask vote.
+            return
         if self.checked is None or when-self.checked > MAX_AGE or overlap(box, self.box) < .45:
             self.count = 0
         self.checked = when
@@ -95,6 +98,7 @@ class ContextGate:
         self.records = {}
         self.generation = None
         self.next_at = 0
+        self.next_screen_at = 0
 
     def reset(self):
         with self.lock:
@@ -128,7 +132,13 @@ class ContextGate:
             self.records = active
             if not pending or now < self.next_at or not self.review.busy.acquire(blocking=False):
                 return
-            self.next_at = now + INTERVAL
+            strong = any(box["confidence"] >= MIN_CONF for _, box in pending)
+            if not strong and now < self.next_screen_at:
+                self.review.busy.release()
+                return
+            self.next_screen_at = now + INTERVAL
+            if strong:
+                self.next_at = now + INTERVAL
         threading.Thread(target=self._check, args=(frame, payload["timestamp"], pending, now),
                          daemon=True, name="fire-context").start()
 
@@ -149,7 +159,9 @@ class ContextGate:
                     checks.append((rec, rect, scene))
             if checks:
                 # At most one segmentation per tick. Rotate across eligible tracks.
-                rec, rect, scene = min(checks, key=lambda item: item[0].checked or 0)
+                rec, rect, scene = min(checks, key=lambda item: (
+                    not (item[0].count == 1 and when-item[0].checked <= MAX_AGE),
+                    item[0].checked or 0))
                 try:
                     mask = self.review.segment(preview, [rect])
                     reason = "match" if mask_matches(mask, rect) else "noMask"

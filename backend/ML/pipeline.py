@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 from stabilizer import PresenceVote, filter_by_confidence, pad_box
 from fire_tracks import FireTracks
+from detail import DetailPass
+from inference_cpu import configure
 from temporal_behavior import TemporalGrowthClassifier
 from threat_fusion import calculate_urgency_score
 
@@ -45,6 +47,7 @@ class PipelineSettings:
     crop_pad: float
     detect_imgsz: int
     severity_interval: float = 0.5
+    fire_detail: bool = True
 
     @classmethod
     def from_env(cls, env):
@@ -59,6 +62,7 @@ class PipelineSettings:
             vote_k=_setting(env, "VOTE_K", 3, int, lambda v: 1 <= v <= vote_n,
                             f"an integer from 1 to VOTE_N ({vote_n})"),
             vote_n=vote_n,
+            fire_detail=bool(_setting(env, "FIRE_DETAIL", 1, int, lambda v: v in (0, 1), "0 or 1")),
             severity_window=_setting(env, "SEVERITY_WINDOW", 9, int,
                                      lambda v: v >= 1, "an integer >= 1"),
             crop_pad=_setting(env, "CROP_PAD", 0.0, float,
@@ -71,7 +75,7 @@ class PipelineSettings:
     @classmethod
     def baseline(cls):
         """The behaviour before stabilization: every raw detection counts."""
-        return cls(0.25, 0.25, 1, 1, 1, 0.0, 640, severity_interval=0)
+        return cls(0.25, 0.25, 1, 1, 1, 0.0, 640, severity_interval=0, fire_detail=False)
 
 
 class FramePipeline:
@@ -82,7 +86,7 @@ class FramePipeline:
     """
 
     def __init__(self, detector, classify, settings, frame_width, frame_height, clock=time.monotonic):
-        self.detector = detector
+        self.detector = configure(detector)
         self.classify = classify
         self.settings = settings
         self.frame_width = frame_width
@@ -92,15 +96,22 @@ class FramePipeline:
         self.reset()
 
     def reset(self):
+        self.detail = DetailPass()
         self.tracks = FireTracks(self.settings)
         self.smoke_vote = PresenceVote(self.settings.vote_k, self.settings.vote_n)
         self.growth_tracker = TemporalGrowthClassifier(window_size=15)
         self.last_smoke = None
 
     def run_detector(self, frame):
+        detections = self._detect(frame, self.settings.detect_imgsz)
+        if self.settings.fire_detail:
+            self.detail.augment(frame, detections, self._detect, self.clock())
+        return detections
+
+    def _detect(self, frame, size):
         s = self.settings
         results = self.detector(frame, conf=min(s.fire_conf_min, s.smoke_conf_min),
-                                imgsz=s.detect_imgsz, verbose=False)
+                                imgsz=size, verbose=False)
         detections = []
         for result in results:
             for box in result.boxes:

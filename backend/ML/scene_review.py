@@ -89,7 +89,8 @@ class SceneReview:
     def segment(self, frame, boxes):
         if self.segmenter is None:
             from ultralytics import YOLO
-            self.segmenter = YOLO(str(verified(MASK)))
+            from inference_cpu import configure
+            self.segmenter = configure(YOLO(str(verified(MASK))))
         # Small flames can vanish when the entire scene is resized to 512 px.
         h, w = frame.shape[:2]
         x, y, r, b = boxes[0]
@@ -105,6 +106,8 @@ class SceneReview:
 
     def detect_objects(self, frame):
         import torch
+        from inference_cpu import limit_threads
+        limit_threads()
         from torchvision.models.detection import (
             ssdlite320_mobilenet_v3_large, SSDLite320_MobileNet_V3_Large_Weights)
         if self.context is None:

@@ -76,6 +76,18 @@ export function fireObservation({ source, running, fresh, frame, poses, now, cam
     if (!running) return idle('Fire analysis inactive');
     const at = Date.parse(frame?.timestamp);
     if (!fresh || frame?.stale || frame?.source !== source || !valid(now - at, -600, maxAge)) return idle('Waiting for a current drone frame');
+    return locateFrame(frame, at, now, poses, camera);
+}
+
+// Uses video time exclusively. A recording cannot pass the live source check above.
+export function recordedObservation(frame, now, poses, camera) {
+    if (!frame || !valid(now - frame.at, 0, maxAge) || now < frame.ready) {
+        return { status: 'Waiting for a recorded assessment', points: [], result: null };
+    }
+    return locateFrame(frame, frame.at, now, poses, camera);
+}
+
+function locateFrame(frame, at, now, poses, camera) {
     const result = toModelResult(frame);
     const report = (status, points = []) => ({ status, points, result, at });
     if (!result.fire) return report(result.smoke ? 'Smoke detected · Source unknown' : 'No fire or smoke in frame');

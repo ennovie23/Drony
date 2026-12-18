@@ -1,10 +1,11 @@
 import os
 import cv2
 from ultralytics import YOLO
+from inference_cpu import configure
 
 print("Loading severity classification model...")
 MODEL_PATH = os.path.join(os.path.dirname(__file__), "best_severity.pt")
-severity_model = YOLO(MODEL_PATH)
+severity_model = configure(YOLO(MODEL_PATH))
 
 def classify_fire_crop(fire_crop):
     """

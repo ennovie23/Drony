@@ -1,0 +1,20 @@
+.card { border: 1px solid var(--line); border-radius: 12px; padding: 18px; background: var(--surface); font-size: 14px; }
+.head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.head h2 { margin: 0; font-size: 18px; }
+.head + .head, .layout, .card details { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 16px; }
+.card p { color: var(--text-muted); line-height: 1.55; margin: 12px 0 0; }
+.card p[role=alert] { color: var(--orange-text); }
+.card summary { cursor: pointer; font-weight: 600; }
+.pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 600; }
+.pick input { max-width: min(270px, 100%); }
+.pick input::file-selector-button, .card button { cursor: pointer; border: 1px solid var(--line-strong); border-radius: 7px; padding: 9px 12px; background: var(--surface); font: inherit; color: var(--text); }
+.card code { overflow-wrap: anywhere; }
+.card p + code { display: block; margin-top: 10px; }
+.layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px; }
+.video { position: relative; background: #101a23; border-radius: 8px; overflow: hidden; margin-bottom: 12px; }
+.video video { display: block; width: 100%; }
+.box { position: absolute; border: 2px solid; pointer-events: none; }
+.map, .placeholder { min-height: clamp(310px, 44vh, 550px); position: relative; }
+.map > div { position: absolute; inset: 0; }
+.placeholder { display: grid; place-items: center; border: 1px dashed var(--line-strong); border-radius: 8px; text-align: center; padding: 20px; color: var(--text-muted); }
+@media(max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }

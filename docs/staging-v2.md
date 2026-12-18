@@ -2,6 +2,8 @@
 
 The starting point is the preserved staging commit `ed0e7fa`. This update keeps Drony's Python detector, Express API, local MJPEG server, React dashboard and existing [block and building map](field-map.md). There is no migration, retraining or Colab dependency.
 
+See [Recorded flights and verification tests](recorded-flights.md) for local video replay, detector performance and deployment trade-offs.
+
 ## Using the station
 
 1. Restart the backend and detector and refresh the frontend after updating. Select the camera in **Station setup → Camera**. Detection and smoke monitoring work without the optional models. Automatic fire mapping requires both optional models.
@@ -31,7 +33,7 @@ Get-FileHash backend/ML/optional/*
 
 ## Context and map eligibility
 
-[Automatic checks](../backend/ML/fire_context.py) run after the normal temporal vote, as long as current candidates need review. The next background job can start after 1.25 s. It shares one exclusive model lock with manual review. Each job runs a whole-frame SSDLite pass and at most one cropped segmentation, rotating among eligible tracks. No backlog is processed. Both models stay resident after use. Contention can slow the primary model during each pass. More concurrent tracks can lead to expired evidence.
+[Automatic checks](../backend/ML/fire_context.py) run after the normal temporal vote. Strong checks are spaced at least 1.25 s apart. A weak frame can trigger a screen check without delaying the next strong check beyond the time the worker is busy. Each job runs a whole-frame SSDLite pass and at most one cropped segmentation. A track awaiting a second match gets priority. Background and manual review share one exclusive model lock. Jobs never queue. Both models stay resident after use. Contention can slow the primary detector, and competing tracks may lose evidence to expiration.
 
 - **Possible screen image** means a phone, laptop or TV/monitor box with score ≥0.30 overlaps at least 35% of the fire box. This veto lasts for that track. A separate nearby screen alone cannot veto it. A missed screen or false overlap remains possible. A real device fire can also be flagged.
 - **Suspected fire** means verification is pending. **Unverified fire** includes missing models, weak or held boxes, mask disagreement and expired evidence. The video retains these candidates. No threat score, growth rating or severity is published for an unverified primary. A manual snapshot can precede the first automatic check.

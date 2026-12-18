@@ -103,6 +103,27 @@ class ContextTest(unittest.TestCase):
         self.send(detection(), run=True)
         self.assertEqual(self.send(detection())["boxes"][0]["verification"]["reason"], "unavailable")
 
+    def test_weak_screen_check_cannot_spend_next_strong_slot(self):
+        self.send(detection(confidence=.55), run=True)
+        self.assertEqual(self.gate.next_at, 0)
+        self.assertGreater(self.gate.next_screen_at, time.monotonic())
+        payload = {"timestamp": datetime.now(timezone.utc).isoformat(), "boxes": [detection()]}
+        self.gate.apply(self.frame, payload, self.generation)
+        self.assertTrue(self.review.busy.acquire(timeout=2))
+        self.review.busy.release()
+        self.assertEqual(self.gate.records[1].count, 1)
+        self.assertGreater(self.gate.next_at, time.monotonic())
+
+    def test_screen_only_cannot_refresh_mask_evidence(self):
+        rec = Evidence()
+        rec.update(0, RECT, CLEAN, "match")
+        rec.update(1.5, RECT, CLEAN, "weak")
+        self.assertEqual((rec.checked, rec.count), (0, 1))
+        rec.update(3.6, RECT, CLEAN, "match")
+        self.assertEqual(rec.count, 1)
+        rec.update(4, RECT, {"objects": [], "screen": "tv"}, "weak")
+        self.assertEqual(rec.verdict(4, detection())["state"], "screen")
+
     def test_busy_worker_never_queues_or_authorizes(self):
         with self.review.busy:
             self.gate.next_at = 0

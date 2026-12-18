@@ -94,6 +94,7 @@ export function overlays({ sensor, layers, drone, flightPath, incident, rows, ro
             line(flow.points, 'flow', flow.node + ' · ' + flow.direction + ' · ' + flow.speed.toFixed(2) + ' m/s');
         }
     }
+    if (sensor.aircraft) features.push(feature('Point', xy(sensor.aircraft), { kind: 'position', label: 'Replay aircraft' }));
     if (layers.aircraft !== false) {
         line(flightPath, 'flight', 'Flight path');
         if (drone) features.push(feature('Point', xy(drone), { kind: 'position', label: 'Phantom 4' }));
